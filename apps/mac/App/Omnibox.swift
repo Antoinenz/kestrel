@@ -61,7 +61,10 @@ final class AddressField: NSTextField {
         editor.typingAttributes[.foregroundColor] = NSColor.labelColor
     }
 
+    /// When it last got the keyboard. Seconds since the Mac started, like the time of an event.
+    private var arrived: TimeInterval = 0
     override func becomeFirstResponder() -> Bool {
+        arrived = ProcessInfo.processInfo.systemUptime
         // Plain, or the text being typed would look like that at rest.
         stringValue = ""
         cell?.isScrollable = true
@@ -110,8 +113,10 @@ final class AddressField: NSTextField {
 
     /// The first click selects all of it. Pulling selects a part, as in any text.
     override func mouseDown(with event: NSEvent) {
-        guard currentEditor() == nil, let window else { return super.mouseDown(with: event) }
-        window.makeFirstResponder(self)
+        // The window gives a field that is clicked the keyboard before it hands it the click. So it is the first
+        // click, too, if the keyboard came after the button went down.
+        guard currentEditor() == nil || arrived >= event.timestamp, let window else { return super.mouseDown(with: event) }
+        if currentEditor() == nil { window.makeFirstResponder(self) }
         while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if next.type == .leftMouseUp { return }
             guard hypot(next.locationInWindow.x - event.locationInWindow.x, next.locationInWindow.y - event.locationInWindow.y) > 3 else { continue }

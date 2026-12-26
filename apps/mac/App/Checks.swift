@@ -993,10 +993,13 @@ final class Checks {
         }
         /// Presses the button down there, and lets it go at the last place.
         func click(_ from: NSPoint, _ way: NSPoint...) {
+            let down = event(.leftMouseDown, from)
             for at in way { window.window.postEvent(event(.leftMouseDragged, at), atStart: false) }
             window.window.postEvent(event(.leftMouseUp, way.last ?? from), atStart: false)
             let under = window.window.contentView!.superview!.hitTest(from)
-            under?.mouseDown(with: event(.leftMouseDown, from))
+            // The field is clicked through the window, as a real click comes: that gives it the keyboard before it hears
+            // of the click. The editor is not, as a window in the back, like this one, keeps such a click to itself.
+            if under === field { window.window.sendEvent(down) } else { under?.mouseDown(with: down) }
         }
         func leave() { window.window.makeFirstResponder(window.selected?.webView); box.show(URL(string: address)!) }
         func color(_ i: Int) -> NSColor? { (editor?.textStorage ?? field.attributedStringValue).attribute(.foregroundColor, at: i, effectiveRange: nil) as? NSColor }
