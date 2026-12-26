@@ -52,7 +52,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
     }
 
     /// `name.zip`, or `name 2.zip` if there is one already.
-    private func free(_ name: String) -> URL {
+    func free(_ name: String) -> URL {
         let taken = Set(items.compactMap(\.file))
         let base = (name as NSString).deletingPathExtension, ending = (name as NSString).pathExtension
         for n in 1... {
