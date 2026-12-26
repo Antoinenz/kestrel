@@ -29,8 +29,10 @@ But if you want something that runs as efficiently as possible and makes the mos
 - Tabs you haven't used for a while sleep when memory is short. They show a picture of the page until it is back, at the place you left it.
 - The address field knows your history and understands !bangs, on your Mac and without a detour. It searches DuckDuckGo, Google, Brave, Kagi and others, or an engine of your own.
 - Windows and tabs come back after quitting. Private windows leave nothing behind.
-- Tabs at the top or at the side.
+- Tabs at the top, at the side, or in one row with the address. The bars can be hidden.
 - Pinned tabs, find in page, zoom, downloads.
+- Screenshots of a whole page, an element or an area.
+- Permissions, zoom and JavaScript for each site.
 - Extensions made for Safari, such as Proton Pass and uBlock Origin Lite.
 - Bookmarks, and a history you can search and delete. Both can come from the browser you use now, and from Safari your open tabs and logins too.
 - Profiles, such as one for work, each with its own windows, logins and extensions.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0
+
+- **One row.** Tabs can sit in the toolbar, beside the address. View > Show Tabs in the Toolbar
+- **No bars.** ⌥⌘T hides the tabs and the toolbar; they come back at the top edge or when you type. ⇧⌃⌘F fills the screen with only the page
+- **A square page** that reaches the edges of the window, for those who don't like the rounded corners. Settings > Appearance
+- **Screenshots** of what you see, the whole page, one element, or an area you adjust, sharp and saved to Downloads. Under Save and Share, or ⇧⌘S
+- A panel about the site, in place of the menu at the start of the address field: camera, microphone, location, pop-ups, autoplay, JavaScript, sound and zoom, remembered for each site, and what the page uses and where it was loaded from. ⌃⌘I opens it
+- Resting on a tab shows a picture of its page. Processor time is only mentioned when the page really is busy
+- The start page shows sites by their names, such as Instagram instead of instagram.com. Edit it to add, rename, move and remove sites, also with a right click; bookmarks can be changed there too
+- Sites you haven't opened yet, for example after an import, get their icons
+- Show All on the start page opens your bookmarks, and an x takes a tab off Recently Closed
+- History > Restore Last Session brings back the windows and tabs of the last time
+- Pinned tabs stay after the browser restarts
+- Extensions can be allowed in private windows, one by one, in Settings > Extensions
+- Pointing at a sleeping tab no longer starts what it was playing; that waits until you go to the tab
+- Dragging a tab no longer moves the window
+- Suggestions from bookmarks and history are marked as such, in place of the site's icon
+- After a !bang, the address field says which site you are searching
+- The sign to hold ⌘Q is higher up, larger and calmer
+
 ## 0.7.0
 
 - Updating works when another account of the same Mac had installed the browser, and needs no password there. Until now it asked for one and then opened the old version again. **If that happens to you, download this version once and drag it to Applications**; from then on it updates itself

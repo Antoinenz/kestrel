@@ -41,7 +41,7 @@ Fallbacks if it does not work: web vault in a pinned tab (poor); Apple Passwords
 
 Built since 2026-12-26, in `apps/mac/App/Extensions.swift`. It was small enough to write from scratch, so nothing was ported from DuckDuckGo.
 
-- Extensions are **per profile**: each has its own controller and storage. Private windows have none.
+- Extensions are **per profile**: each has its own controller and storage. Private windows use only those the user allows there, one by one (Settings > Extensions). They are the same ones, with the same storage: the private web views get the controller of the profile they were opened from, and `hasAccessToPrivateData` says which of them may see them.
 - Extensions made for Safari are found in the installed apps. Others can be added from a folder or ZIP. Nothing runs before the user has seen what it may do and turned it on. Later requests for more are asked too.
 - The first page waits for extensions, but never longer than a second. Rules that are still being prepared start to work later: about 8 seconds after uBlock Origin Lite is turned on for the first time.
 - Toolbar buttons are changed in place, because a popup closes when its button is replaced.
