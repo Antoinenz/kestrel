@@ -149,6 +149,7 @@ private struct AppearancePage: View {
     @AppStorage("showsProfile") private var showsProfile = true
     @AppStorage("showsLinks") private var showsLinks = true
     @AppStorage("showsOutline") private var showsOutline = true
+    @AppStorage("roundsPage") private var roundsPage = true
 
     var body: some View {
         Page {
@@ -178,6 +179,8 @@ private struct AppearancePage: View {
             Choices("Page:") {
                 Toggle("Show where a link leads when pointing at it", isOn: $showsLinks)
                 Toggle("Draw a thin line around the page", isOn: $showsOutline)
+                Toggle("Round the corners of the page", isOn: $roundsPage)
+                Note("Otherwise it reaches the edges of the window.").padding(.leading, 20)
             }
             Divider()
             Choices("Show in the toolbar:") {
@@ -186,7 +189,7 @@ private struct AppearancePage: View {
                 Toggle("Profile", isOn: $showsProfile)
             }
         }
-        .onChange(of: [tabsAtSide, showsSites, showsWholeAddress, showsStar, showsExtensions, showsProfile, showsLinks, showsOutline]) { session.followSettings() }
+        .onChange(of: [tabsAtSide, showsSites, showsWholeAddress, showsStar, showsExtensions, showsProfile, showsLinks, showsOutline, roundsPage]) { session.followSettings() }
         .onChange(of: look) { Settings.dress() }
     }
 }

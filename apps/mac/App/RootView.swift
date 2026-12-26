@@ -14,10 +14,12 @@ final class RootView: NSView {
     private let edge = SideEdge()
     /// How wide the tabs are at the side, or nothing when they are at the top.
     var side: CGFloat? { didSet { needsLayout = true } }
+    /// The page has no corners of its own and reaches the edges of the window.
+    var isSquare = false { didSet { needsLayout = true } }
     /// The window buttons are not there in full screen.
     var isFullScreen = false { didSet { needsLayout = true } }
-    private let strip: NSView, bar: NSView, content: NSView, find: NSView, list: NSView
-    init(strip: NSView, bar: NSView, content: NSView, find: NSView, list: NSView, card: NSView) {
+    private let strip: NSView, bar: NSView, content: PageArea, find: NSView, list: NSView
+    init(strip: NSView, bar: NSView, content: PageArea, find: NSView, list: NSView, card: NSView) {
         (self.strip, self.bar, self.content, self.find, self.list) = (strip, bar, content, find, list)
         super.init(frame: .zero)
         wantsLayer = true
@@ -41,7 +43,10 @@ final class RootView: NSView {
     override func layout() {
         super.layout()
         let (row, gap, width) = (Look.row, Look.gap, bounds.width - Look.gap * 2)
+        // Around the page.
+        let rim = isSquare ? 0 : gap
         edge.isHidden = side == nil
+        (content.isSquare, content.hasNeighbour) = (isSquare, side != nil)
         let top: CGFloat
         if let side {
             top = gap + row + gap
@@ -49,13 +54,13 @@ final class RootView: NSView {
             let side = min(side, max(TabStrip.narrow, width - 320)), height = bounds.height - top - gap, buttons: CGFloat = isFullScreen ? 0 : 80
             lay(bar, gap + buttons, gap, width - buttons, row)
             lay(strip, gap, top, side, height)
-            lay(content, gap + side + gap, top, width - side - gap, height)
+            lay(content, gap + side + gap, top, bounds.width - side - gap * 2 - rim, bounds.height - top - rim)
             lay(edge, gap + side - 1, top, gap + 2, height)
         } else {
             top = Look.header
             lay(strip, gap, gap, width, row)
             lay(bar, gap, gap + row + gap, width, row)
-            lay(content, gap, top, width, bounds.height - top - gap)
+            lay(content, rim, top, bounds.width - rim * 2, bounds.height - top - rim)
         }
         lay(find, bounds.width - gap - 14 - FindBar.size.width, top + 10, FindBar.size.width, FindBar.size.height)
         // Centre the window buttons on the tab row.

@@ -9,7 +9,7 @@ enum Settings {
     static func start() {
         UserDefaults.standard.register(defaults: [
             "restoresTabs": true, "holdsToQuit": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
-            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "showsSites": true, "tabsAtSide": false, "sideWidth": 200, "look": Look.system.rawValue,
+            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
         chooseEngine()
@@ -52,6 +52,7 @@ enum Settings {
     static var showsLinks: Bool { flag("showsLinks") }
     /// A thin line around the page.
     static var showsOutline: Bool { flag("showsOutline") }
+    static var roundsPage: Bool { flag("roundsPage") }
     /// On new tabs.
     static var showsSites: Bool { flag("showsSites") }
     static var hasTabsAtSide: Bool {

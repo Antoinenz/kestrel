@@ -6,14 +6,20 @@ final class PageArea: NSView {
     private let cover = NSView()
     private var shown: Picture?
     private let link = LinkPreview()
+    /// Without corners of its own, for a page that reaches the edges of the window. Those cut it where they curve.
+    var isSquare = false { didSet { if isSquare != oldValue { dress() } } }
+    /// It has the whole window, so there is nothing to draw a line against.
+    var isWhole = false { didSet { if isWhole != oldValue { dress() } } }
+    /// The line, where a square page meets the browser. One all around would be cut off at the window's corners.
+    private let rule = CALayer()
+    /// The tabs are beside it.
+    var hasNeighbour = false { didSet { if hasNeighbour != oldValue { needsLayout = true } } }
     let line = LoadLine()
     var onTouch: (() -> Void)?
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        // That of the window less the gap, before macOS 27 can say it.
-        layer?.cornerRadius = if #available(macOS 26, *) { 13 } else { Look.corner }
         layer?.masksToBounds = true
         cover.wantsLayer = true
         cover.layer?.contentsGravity = .topLeft
@@ -22,6 +28,8 @@ final class PageArea: NSView {
         addSubview(line)
         line.layer?.zPosition = 1
         cover.layer?.zPosition = 2
+        rule.zPosition = 3
+        layer?.addSublayer(rule)
         followSettings()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -30,15 +38,44 @@ final class PageArea: NSView {
     override func updateLayer() {
         layer?.backgroundColor = Look.window.cgColor
         layer?.borderColor = Look.hairline.cgColor
+        still { rule.borderColor = Look.hairline.cgColor }
+    }
+    private func still(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
+    }
+
+    private func dress() {
+        still {
+            layer?.borderWidth = Settings.showsOutline && !isSquare ? 1 : 0
+            (rule.borderWidth, rule.isHidden) = (1, !Settings.showsOutline || !isSquare || isWhole)
+        }
+        if #available(macOS 27, *) {
+            // The page has its own, for its scrollbars.
+            for view in [self] + subviews { view.invalidateCornerConfiguration() }
+        }
+        round()
+    }
+    private func round() {
+        var radius: CGFloat = 0
+        if !isSquare {
+            // That of the window less the gap, before macOS 27 can say it.
+            radius = if #available(macOS 26, *) { 13 } else { Look.corner }
+            if #available(macOS 27, *), let all = effectiveCornerRadii { radius = max(all.topLeft, all.topRight, all.bottomLeft, all.bottomRight) }
+        }
+        still { layer?.cornerRadius = radius }
     }
 
     /// The curve of the window's corners goes on inside. All four are alike, because a layer has only one radius that
     /// costs nothing.
-    @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { .corners(radius: .containerConcentric(Look.corner)) }
+    @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { Self.corners(isSquare: isSquare) }
+    /// Square ones only follow the window, where they are in its corners. That keeps WebKit's scrollbars out of the curve.
+    @available(macOS 27, *) static func corners(isSquare: Bool) -> NSViewCornerConfiguration { .corners(radius: .containerConcentric(isSquare ? 0 : Look.corner)) }
     @available(macOS 27, *) override func viewDidChangeEffectiveCornerRadii() {
         super.viewDidChangeEffectiveCornerRadii()
-        guard let all = effectiveCornerRadii else { return }
-        layer?.cornerRadius = max(all.topLeft, all.topRight, all.bottomLeft, all.bottomRight)
+        round()
     }
 
     private func place(_ view: NSView, _ where_: NSWindow.OrderingMode) {
@@ -48,7 +85,7 @@ final class PageArea: NSView {
     }
 
     func followSettings() {
-        layer?.borderWidth = Settings.showsOutline ? 1 : 0
+        dress()
         if !Settings.showsLinks { showLink(nil) }
     }
 
@@ -64,6 +101,8 @@ final class PageArea: NSView {
     override func layout() {
         super.layout()
         lay(line, 0, 0, bounds.width, 3)
+        // Only the sides that are seen: the others lie just outside.
+        still { rule.frame = CGRect(x: hasNeighbour && !isMirrored ? 0 : -1, y: 0, width: bounds.width + (hasNeighbour ? 1 : 2), height: bounds.height + 1) }
         guard link.superview === self else { return }
         // In the corner, so the page's own curve is that of the preview too. In the other one if the link itself is there.
         let size = link.size, width = min(size.width, bounds.width * 0.6).rounded(.up), top = bounds.height - size.height

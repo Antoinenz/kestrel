@@ -573,6 +573,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         placeTabs()
     }
     private func placeTabs() {
+        root?.isSquare = !Settings.roundsPage
         strip.isAtSide = Settings.hasTabsAtSide
         root?.side = Settings.hasTabsAtSide ? Settings.sideWidth : nil
     }

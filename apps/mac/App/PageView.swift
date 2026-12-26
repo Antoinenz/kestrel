@@ -4,7 +4,12 @@ import WebKit
 /// items that mean something else in a browser with tabs, and adds the browser's own to a click on the page itself.
 final class PageView: WKWebView {
     /// With this, WebKit ends the scrollbars where the page's corners begin to curve.
-    @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { .corners(radius: .containerConcentric(Look.corner)) }
+    /// In full screen, WebKit puts it in a window of its own, where it has none.
+    @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { PageArea.corners(isSquare: (superview as? PageArea)?.isSquare ?? true) }
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if #available(macOS 27, *) { invalidateCornerConfiguration() }
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
