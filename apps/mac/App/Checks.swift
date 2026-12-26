@@ -11,10 +11,10 @@ import WebKit
 /// Drives the real app against pages from its own small server. `Kestrel --check` runs everything; the window stays
 /// behind the others, and nothing touches the user's profile. Pictures of the window go to the folder in CHECK_PICTURES.
 final class Checks {
-    private var session: Session
-    private let folder: URL
-    private var failures = 0
-    private let site: URL
+    var session: Session
+    let folder: URL
+    var failures = 0
+    let site: URL
 
     static func start(_ name: String) {
         setvbuf(stdout, nil, _IOLBF, 0)
@@ -44,6 +44,7 @@ final class Checks {
             case "--check-tabs": await checks.tabMenus()
             case "--check-sound": await checks.sound()
             case "--check-session": await checks.sessions()
+            case "--check-screenshot": await checks.screenshots()
             case "--check-kept": await checks.keptExtensions()
             case "--check-pictures": await checks.picturesForReadme()
             default: await checks.run()
@@ -60,12 +61,12 @@ final class Checks {
         try! FileManager.default.createDirectory(at: session.downloads.folder, withIntermediateDirectories: true)
     }
 
-    private func expect(_ ok: Bool, _ what: String) {
+    func expect(_ ok: Bool, _ what: String) {
         print(ok ? "ok    " : "WRONG ", what)
         if !ok { failures += 1 }
     }
     /// Waits for it. On a Mac that is busy with other things, WebKit's processes can take more than ten seconds to answer.
-    @discardableResult private func until(_ what: String, _ test: () async -> Bool) async -> Bool {
+    @discardableResult func until(_ what: String, _ test: () async -> Bool) async -> Bool {
         let start = ContinuousClock.now
         while ContinuousClock.now - start < .seconds(25) {
             if await test() { expect(true, what); return true }
@@ -74,8 +75,8 @@ final class Checks {
         expect(false, what)
         return false
     }
-    private func js(_ tab: Tab?, _ script: String) async -> Any? { try? await tab?.webView?.callAsyncJavaScript(script, contentWorld: .page) }
-    private func number(_ tab: Tab?, _ script: String) async -> Int { await js(tab, script) as? Int ?? -1 }
+    func js(_ tab: Tab?, _ script: String) async -> Any? { try? await tab?.webView?.callAsyncJavaScript(script, contentWorld: .page) }
+    func number(_ tab: Tab?, _ script: String) async -> Int { await js(tab, script) as? Int ?? -1 }
 
     private func run() async {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -428,9 +429,9 @@ final class Checks {
 
     // MARK: Menus
 
-    private func names(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.view == nil || !$0.title.isEmpty ? $0.title : "(view)" } }
+    func names(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.view == nil || !$0.title.isEmpty ? $0.title : "(view)" } }
     /// Items that do nothing when they are chosen.
-    private func dead(_ menu: NSMenu) -> [String] {
+    func dead(_ menu: NSMenu) -> [String] {
         menu.items.flatMap { item -> [String] in
             if let sub = item.submenu { return dead(sub) }
             if item.isSeparatorItem || item.view != nil || item.isSectionHeader { return [] }
@@ -2010,7 +2011,7 @@ final class Checks {
         print(failures == 0 ? "All fine" : "\(failures) wrong")
     }
 
-    private func picture(_ window: BrowserWindow, _ name: String) async { await picture(window.window, name) }
+    func picture(_ window: BrowserWindow, _ name: String) async { await picture(window.window, name) }
 
     // MARK: Sync
 
@@ -2378,13 +2379,13 @@ final class Checks {
         print(failures == 0 ? "All fine" : "\(failures) wrong")
     }
     /// In megabytes.
-    private static var footprint: Int {
+    static var footprint: Int {
         var info = rusage_info_v4()
         _ = withUnsafeMutablePointer(to: &info) { p in p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) } }
         return Int(info.ri_phys_footprint / 1_048_576)
     }
 
-    private func picture(_ window: NSWindow, _ name: String) async {
+    func picture(_ window: NSWindow, _ name: String) async {
         guard let to = ProcessInfo.processInfo.environment["CHECK_PICTURES"] else { return }
         try? await Task.sleep(for: .milliseconds(400))
         guard let content = try? await SCShareableContent.currentProcess,
@@ -2532,12 +2533,12 @@ final class Checks {
         print(String(format: "       %@: %.2f ms", what, (CACurrentMediaTime() - start) * 1000))
         return result
     }
-    private func load(_ path: String, _ title: String, in window: BrowserWindow) async {
+    func load(_ path: String, _ title: String, in window: BrowserWindow) async {
         window.go(to: site.appending(path: path))
         await until("\(title) loads") { window.selected!.title == title && !window.selected!.isLoading }
     }
     /// A window for right clicks, and a clipboard that is not the user's.
-    private func windowForClicks() -> (BrowserWindow, NSPasteboard) {
+    func windowForClicks() -> (BrowserWindow, NSPasteboard) {
         AppDelegate.shared!.useForChecks(session)
         BrowserWindow.clipboard = NSPasteboard.withUniqueName()
         let window = session.newWindow()
@@ -3014,7 +3015,7 @@ private enum Inbox {
 }
 
 /// Pages served from inside the app, so results do not depend on the internet.
-private enum TestSite {
+enum TestSite {
     /// More than pages, for the updates.
     static var files: [String: Data] = [:]
     /// How often each was asked for.
