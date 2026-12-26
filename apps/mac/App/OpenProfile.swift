@@ -10,7 +10,7 @@ final class OpenProfile {
     let marks: Core
     let store: WKWebsiteDataStore
     let icons: Icons
-    /// Nothing for private windows.
+    /// Private windows share those of the profile they were opened from.
     let extensions: Extensions?
     let certificates: Certificates
     /// Hosts whose tabs make no sound, until the app quits.
@@ -33,17 +33,20 @@ final class OpenProfile {
     }
 
     /// For private windows.
-    init(marks: Core) {
-        self.marks = marks
+    init(beside other: OpenProfile) {
+        marks = other.core
         id = nil
         core = Core()
         store = .nonPersistent()
         icons = Icons(folder: nil)
         pageKey = PageKey(file: nil)
         certificates = Certificates(file: nil)
-        extensions = nil
+        extensions = other.extensions
         refillSpare(after: .milliseconds(300))
     }
+
+    /// Those its windows offer: in a private window, only what is allowed there.
+    var shownExtensions: [Extensions.Known] { extensions?.known.filter { id != nil || $0.isInPrivate == true } ?? [] }
 
     /// For the few things the app asks the web itself: icons and search suggestions. Sends and keeps no cookies.
     static let web: URLSession = {

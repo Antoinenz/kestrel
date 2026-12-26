@@ -60,7 +60,7 @@ private struct ExtensionsList: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(height: 270)
-            Text("Extensions made for Safari work here. Private windows don’t use them.").font(.callout).foregroundStyle(.secondary)
+            Text("Extensions made for Safari work here. Private windows use only those you allow there.").font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("More in the App Store…") { NSWorkspace.shared.open(URL(string: "macappstore://apps.apple.com/story/id1377753262")!) }
                 Button("Add from a Folder or ZIP…") { isAdding = true }
@@ -109,6 +109,8 @@ private struct ExtensionsList: View {
             Spacer(minLength: 0)
             if let known = row.known {
                 Toggle("Show in the toolbar", isOn: Binding { known.isInToolbar } set: { extensions.setInToolbar(row.id, $0) }).disabled(!known.isOn)
+                Toggle("Allow in private windows", isOn: Binding { known.isInPrivate == true } set: { extensions.setInPrivate(row.id, $0) }).disabled(!known.isOn)
+                    .help("It can then see what you do there, and keeps what it saves from there with the rest.")
                 HStack {
                     if let url = extensions.running[row.id]?.optionsPageURL { Button("Options…") { AppDelegate.shared?.visit(url) } }
                     if known.isOn { Button("Restart") { Task { await extensions.restart(row.id, in: window) } }.disabled(extensions.restarting.contains(row.id)) }

@@ -70,7 +70,7 @@ final class Toolbar: NSView {
     }
     func showExtensions() {
         guard let all = browser.profile.extensions else { return }
-        let shown = all.known.filter { $0.isInToolbar && (all.running[$0.id] != nil || all.restarting.contains($0.id)) }
+        let shown = browser.profile.shownExtensions.filter { $0.isInToolbar && (all.running[$0.id] != nil || all.restarting.contains($0.id)) }
         for old in own where !shown.contains(where: { $0.id == old.id }) { old.button.removeFromSuperview() }
         own = shown.map { one in
             let button = own.first { $0.id == one.id }?.button ?? {

@@ -1312,6 +1312,29 @@ final class Checks {
         window.close(window.tabs[0])
         await until("and is told of everything") { await ask(tab, "events") == #"["onActivated","onCreated","onMoved","onRemoved","onUpdated"]"# }
 
+        // Private windows
+        let apart = session.newWindow(isPrivate: true)
+        apart.window.setContentSize(NSSize(width: 1240, height: 820))
+        apart.go(to: site.appending(path: "article"))
+        let guest = apart.selected!
+        await until("a private window loads a page") { guest.title == "Article" && !guest.isLoading }
+        try? await Task.sleep(for: .milliseconds(500))
+        expect(await js(guest, "return document.documentElement.dataset.seen ?? 'no'") as? String == "no" && !(apart.button(for: id) is ExtensionButton), "an extension that is not allowed there does nothing there, and has no button")
+        all.setInPrivate(id, true)
+        guest.reload()
+        await until("allowed, it runs there") { await js(guest, "return document.documentElement.dataset.seen") as? String == "yes" }
+        await until("and blocks there") { await js(guest, "try { await fetch('/app'); return 'open' } catch { return 'blocked' }") as? String == "blocked" }
+        var same = "nothing"
+        await until("with the same things saved") { same = await ask(guest, "kept"); return same != "nothing" }
+        expect(same == "\"a\"", "which it reads from there \(same)")
+        await until("and has its button") { apart.button(for: id) is ExtensionButton }
+        all.setInPrivate(id, false)
+        let after = apart.open(URLRequest(url: site.appending(path: "article")), from: nil, select: true)
+        await until("another private page loads") { after.title == "Article" && !after.isLoading }
+        try? await Task.sleep(for: .milliseconds(500))
+        expect(await js(after, "return document.documentElement.dataset.seen ?? 'no'") as? String == "no" && !(apart.button(for: id) is ExtensionButton), "taken back, it stays out")
+        apart.window.close()
+
         // The toolbar
         let button = window.button(for: id) as? ExtensionButton
         expect(button != nil && button?.toolTip == "Checker", "it has a button in the toolbar")
@@ -2803,6 +2826,7 @@ final class Checks {
 
     private func sessions() async {
         AppDelegate.shared!.useForChecks(session)
+        holdSign()
         var window = session.newWindow()
         await load("player", "Player", in: window)
         let player = window.selected!
@@ -2878,6 +2902,23 @@ final class Checks {
         if session.windows.isEmpty { session.newWindow() }
         expect(session.windows.map(shape) == [["empty"]], "a pinned tab that was closed stays closed \(session.windows.map(shape))")
         print(failures == 0 ? "All fine" : "\(failures) wrong")
+    }
+
+    /// Drawn into a picture, and never put on the screen.
+    private func holdSign() {
+        let sign = HoldSign(over: nil), screen = NSScreen.main!.frame, down = (screen.maxY - sign.frame.midY) / screen.height
+        expect(down > 0.25 && down < 0.33 && abs(sign.frame.midX - screen.midX) < 1, "the sign to hold ⌘Q is high on the screen, \(down) of the way down")
+        let view = sign.contentView!, label = view.subviews[0]
+        expect(abs(label.frame.midY - view.bounds.midY) <= 1 && abs(label.frame.midX - view.bounds.midX) <= 1, "with its words in the middle of it")
+        view.layoutSubtreeIfNeeded()
+        let (width, height) = (Int(view.bounds.width) * 2, Int(view.bounds.height) * 2)
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.scaleBy(x: 2, y: 2)
+        view.displayIfNeeded()
+        view.layer!.render(in: context)
+        if let path = ProcessInfo.processInfo.environment["CHECK_PICTURES"] {
+            try? NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(filePath: path).appending(path: "88-hold-to-quit.png"))
+        }
     }
 
     private func sound() async {

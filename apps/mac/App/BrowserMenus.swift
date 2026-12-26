@@ -134,11 +134,11 @@ extension BrowserWindow {
 
     /// Those that run. Each can be opened, shown in the toolbar or not, and set up, all from its own line.
     func extensionsMenu() -> NSMenu {
-        guard let extensions = profile.extensions else {
-            let none = NSMenuItem(title: String(localized: "Private windows don’t use extensions"), action: nil, keyEquivalent: "")
+        guard let extensions = profile.extensions, profile.id != nil || !profile.shownExtensions.isEmpty else {
+            let none = NSMenuItem(title: String(localized: "No extensions are allowed in private windows"), action: nil, keyEquivalent: "")
             return NSMenu([none, .separator(), Command.extensions.item(for: self)])
         }
-        let items = extensions.known.filter { extensions.running[$0.id] != nil }.map { one in
+        let items = profile.shownExtensions.filter { extensions.running[$0.id] != nil }.map { one in
             let item = NSMenuItem.action(one.name) { [weak self] in extensions.running[one.id]?.performAction(for: self?.selected) }
             item.view = ExtensionRow(one, in: extensions, icon: extensions.icon(one, for: selected)) { [weak self] in self?.showOptions(ofExtension: one.id) }
             return item
@@ -208,7 +208,7 @@ extension BrowserWindow {
             item(words.after, words.arrows.1, isEnabled: !after.isEmpty) { [weak self] in self?.close(after, keeping: tab) },
         ]
         if let extensions = profile.extensions {
-            let own = extensions.known.compactMap { extensions.running[$0.id] }.flatMap { $0.menuItems(for: tab) }
+            let own = profile.shownExtensions.compactMap { extensions.running[$0.id] }.flatMap { $0.menuItems(for: tab) }
             if !own.isEmpty { items += [.separator()] + own }
         }
         let menu = NSMenu(items)

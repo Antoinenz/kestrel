@@ -3,7 +3,7 @@ import Observation
 import WebKit
 
 /// The extensions of one profile: those made for Safari that are installed on this Mac, and folders or ZIP files the
-/// user added. Private windows have none.
+/// user added. Private windows have those the user allows there.
 @Observable final class Extensions: NSObject {
     /// One the user has turned on at least once. Kept in a file, because WebKit remembers an extension's data but not the extension.
     struct Known: Codable, Identifiable {
@@ -14,6 +14,8 @@ import WebKit
         let base: UUID
         var name: String
         var isOn = true, isInToolbar = true
+        /// May see private windows, and keeps one store for what it saves. Optional, because older files lack it.
+        var isInPrivate: Bool?
         /// Granted later, on top of what it asked for when it was turned on.
         var permissions: Set<String> = [], sites: Set<String> = []
         var isFromSafari: Bool { path.hasSuffix(".appex") }
@@ -88,6 +90,7 @@ import WebKit
             context.uniqueIdentifier = one.id
             context.baseURL = URL(string: "webkit-extension://\(one.base.uuidString.lowercased())")!
             context.isInspectable = true
+            context.hasAccessToPrivateData = one.isInPrivate == true
             // The user agreed to these when turning it on.
             for permission in context.webExtension.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: permission) }
             for pattern in context.webExtension.allRequestedMatchPatterns { context.setPermissionStatus(.grantedExplicitly, for: pattern) }
@@ -149,6 +152,12 @@ import WebKit
         return icon
     }
     func setInToolbar(_ id: String, _ isInToolbar: Bool) { change(id) { $0.isInToolbar = isInToolbar } }
+    func setInPrivate(_ id: String, _ isInPrivate: Bool) {
+        running[id]?.hasAccessToPrivateData = isInPrivate
+        change(id) { $0.isInPrivate = isInPrivate }
+    }
+    /// Without the private ones, for an extension that may not see them.
+    private func windows(for context: WKWebExtensionContext) -> [BrowserWindow] { windows().filter { $0.profile.id != nil || context.hasAccessToPrivateData } }
 
     /// Forgets it and everything it has saved.
     func remove(_ id: String) async {
@@ -243,11 +252,11 @@ import WebKit
 // MARK: - What extensions ask for
 
 extension Extensions: WKWebExtensionControllerDelegate {
-    func webExtensionController(_ c: WKWebExtensionController, openWindowsFor context: WKWebExtensionContext) -> [any WKWebExtensionWindow] { windows() }
-    func webExtensionController(_ c: WKWebExtensionController, focusedWindowFor context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? { windows().first }
+    func webExtensionController(_ c: WKWebExtensionController, openWindowsFor context: WKWebExtensionContext) -> [any WKWebExtensionWindow] { windows(for: context) }
+    func webExtensionController(_ c: WKWebExtensionController, focusedWindowFor context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? { windows(for: context).first }
 
     func webExtensionController(_ c: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration, for context: WKWebExtensionContext) async throws -> (any WKWebExtensionTab)? {
-        guard let window = configuration.window as? BrowserWindow ?? windows().first ?? openWindow() else { return nil }
+        guard let window = configuration.window as? BrowserWindow ?? windows(for: context).first ?? openWindow() else { return nil }
         guard let url = configuration.url else { window.newTab(nil); return window.selected }
         return window.open(URLRequest(url: url), from: configuration.parentTab as? Tab, select: configuration.shouldBeActive)
     }
@@ -259,7 +268,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         return window
     }
     func webExtensionController(_ c: WKWebExtensionController, openOptionsPageFor context: WKWebExtensionContext) async throws {
-        if let url = context.optionsPageURL, let window = windows().first ?? openWindow() { window.open(URLRequest(url: url), from: nil, select: true) }
+        if let url = context.optionsPageURL, let window = windows(for: context).first ?? openWindow() { window.open(URLRequest(url: url), from: nil, select: true) }
     }
 
     func webExtensionController(_ c: WKWebExtensionController, promptForPermissions permissions: Set<WKWebExtension.Permission>, in tab: (any WKWebExtensionTab)?, for context: WKWebExtensionContext) async -> (Set<WKWebExtension.Permission>, Date?) {
@@ -280,7 +289,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
     // The buttons are changed in place: Proton Pass updates its button whenever its popup opens, and a popup whose button is replaced closes.
     func webExtensionController(_ c: WKWebExtensionController, didUpdate action: WKWebExtension.Action, forExtensionContext context: WKWebExtensionContext) { showButtons() }
     func webExtensionController(_ c: WKWebExtensionController, presentActionPopup action: WKWebExtension.Action, for context: WKWebExtensionContext) async throws {
-        guard let window = (action.associatedTab as? Tab)?.owner ?? windows().first else { return }
+        guard let window = (action.associatedTab as? Tab)?.owner ?? windows(for: context).first else { return }
         action.popupWebView?.isInspectable = true
         let button = window.button(for: context.uniqueIdentifier), id = context.uniqueIdentifier
         if let popover = action.popupPopover {

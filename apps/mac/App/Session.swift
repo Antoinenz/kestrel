@@ -52,9 +52,10 @@ final class Session {
     func profile(_ info: Profile) -> OpenProfile {
         if let open = used[info.id] { return open }
         let new = OpenProfile(info, storage: storage, folder: folder)
-        new.extensions?.windows = { [weak self] in
+        new.extensions?.windows = { [weak self, weak new] in
             guard let self else { return [] }
-            let mine = windows.filter { $0.profile.id == info.id }, order = NSApp.orderedWindows
+            // Private windows that share them count too. What each extension sees of those is decided there.
+            let mine = windows.filter { $0.profile.id == info.id || $0.profile.id == nil && $0.profile.extensions === new?.extensions }, order = NSApp.orderedWindows
             return mine.sorted { (order.firstIndex(of: $0.window) ?? .max) < (order.firstIndex(of: $1.window) ?? .max) }
         }
         new.extensions?.openWindow = { [weak self] in self?.newWindow() }
@@ -134,7 +135,7 @@ final class Session {
     @discardableResult func newWindow(isPrivate: Bool = false, in info: Profile? = nil) -> BrowserWindow {
         let profile: OpenProfile
         if isPrivate {
-            profile = privateProfile ?? OpenProfile(marks: currentProfile.core)
+            profile = privateProfile ?? OpenProfile(beside: currentProfile)
             privateProfile = profile
         } else { profile = self.profile(info ?? current) }
         defer { nextWindow += 1 }
