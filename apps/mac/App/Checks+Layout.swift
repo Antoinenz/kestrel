@@ -346,7 +346,7 @@ extension Checks {
         let tab = window.selected!, view = tab.webView as! PageView, stand = NSView(frame: view.frame)
         let screen = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
         screen.isReleasedWhenClosed = false
-        area.replaceSubview(view, with: stand)
+        view.holder.replaceSubview(view, with: stand)
         view.frame = screen.contentView!.bounds
         screen.contentView!.addSubview(view)
         screen.orderBack(nil)
@@ -361,13 +361,19 @@ extension Checks {
         window.newTab(nil)
         try? await Task.sleep(for: .milliseconds(300))
         expect(view.window === screen && tab.picture == nil, "another tab waits for it to come back")
-        area.replaceSubview(stand, with: view)
+        view.holder.replaceSubview(stand, with: view)
         view.pretended = nil
         screen.close()
         await until("and then it is put away as always") { view.superview == nil && tab.picture != nil }
         window.close(window.selected!)
         window.select(tab)
-        expect(view.superview === area && view.frame == area.bounds, "and fits when it is shown again")
+        expect(view.superview === view.holder && view.holder.superview === area && view.holder.frame == area.bounds && view.frame == view.holder.bounds, "and fits when it is shown again")
+
+        // WebKit docks its inspector where the coordinates of what holds the page start, and moves the page past it. Done here
+        // by hand, because opening the inspector would take the keyboard.
+        view.frame = NSRect(x: 0, y: 200, width: view.holder.bounds.width, height: view.holder.bounds.height - 200)
+        expect(view.convert(view.bounds, to: area).minY == 0, "a docked inspector is below the page \(view.convert(view.bounds, to: area))")
+        view.frame = view.holder.bounds
     }
 
     func squarePage(_ window: BrowserWindow) async {

@@ -54,7 +54,7 @@ final class PageArea: NSView {
         }
         if #available(macOS 27, *) {
             // The page has its own, for its scrollbars.
-            for view in [self] + subviews { view.invalidateCornerConfiguration() }
+            for view in [self] + subviews + subviews.compactMap({ ($0 as? PageHolder)?.page }) { view.invalidateCornerConfiguration() }
         }
         round()
     }
@@ -81,10 +81,25 @@ final class PageArea: NSView {
     private func place(_ view: NSView, _ where_: NSWindow.OrderingMode) {
         // It would be torn out of the full screen.
         if (view as? PageView)?.isAway == true { return }
-        view.frame = bounds
-        view.autoresizingMask = [.width, .height]
-        addSubview(view, positioned: where_, relativeTo: nil)
+        // A page that has left took no holder with it.
+        for case let holder as PageHolder in subviews where !holder.hasPage { holder.removeFromSuperview() }
+        var placed = view
+        if let page = view as? PageView {
+            if page.superview !== page.holder {
+                page.holder.frame = bounds
+                (page.frame, page.autoresizingMask) = (page.holder.bounds, [.width, .height])
+                page.holder.addSubview(page)
+                page.holder.page = page
+            }
+            placed = page.holder
+        }
+        placed.frame = bounds
+        placed.autoresizingMask = [.width, .height]
+        addSubview(placed, positioned: where_, relativeTo: nil)
+        if #available(macOS 27, *) { (view as? PageView)?.invalidateCornerConfiguration() }
     }
+    /// Whether the page is in it, seen or not.
+    private func holds(_ page: NSView) -> Bool { page.superview === self || (page.superview as? PageHolder)?.superview === self }
 
     func followSettings() {
         dress()
@@ -133,7 +148,7 @@ final class PageArea: NSView {
         cover.removeFromSuperview()
         cover.layer?.contents = nil
     }
-    func hideBehind(_ page: NSView) { if page.superview !== self { place(page, .below) } }
+    func hideBehind(_ page: NSView) { if !holds(page) { place(page, .below) } }
 
     // The picture swallows clicks, because the page below may not have the same thing in that place yet.
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -142,6 +157,14 @@ final class PageArea: NSView {
     }
     override func mouseDown(with event: NSEvent) { onTouch?() }
     override func scrollWheel(with event: NSEvent) { onTouch?() }
+}
+
+/// Holds one page, and WebKit's inspector when that is docked to it. WebKit puts the inspector where the coordinates start
+/// and the page after it, which is below the page only where they count from the bottom. So this view is not flipped, unlike
+/// the area. Each page has one of its own, so that its inspector goes and comes with it.
+final class PageHolder: NSView {
+    fileprivate(set) weak var page: PageView?
+    fileprivate var hasPage: Bool { page.map { $0.superview === self || $0.isAway } ?? false }
 }
 
 /// Lies in a lower corner of the page. Never in the way of the pointer.

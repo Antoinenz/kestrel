@@ -5,7 +5,9 @@ import WebKit
 final class PageView: WKWebView {
     /// With this, WebKit ends the scrollbars where the page's corners begin to curve.
     /// In full screen, WebKit puts it in a window of its own, where it has none.
-    @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { PageArea.corners(isSquare: (superview as? PageArea)?.isSquare ?? true) }
+    @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { PageArea.corners(isSquare: (superview?.superview as? PageArea)?.isSquare ?? true) }
+    /// Where it sits in the window.
+    let holder = PageHolder()
     /// Something in it fills the screen: a video, or whatever the page chose. WebKit has then taken this view to a window of its
     /// own, and left another one in its place until it brings it back.
     var isAway: Bool {
