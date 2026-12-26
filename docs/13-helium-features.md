@@ -57,6 +57,15 @@ macOS 27 leaves pictures out of menus unless an app asks for them. `NSMenuItem.s
 
 The source of a page opens in a tab of its own under a `view-source:` address (`PageSource.swift`). The text is what WebKit still has, kept in memory with the tab, so the site is not asked again and such tabs do not come back after quitting.
 
+## Screenshots
+
+Not from Helium; asked for by the owner. Done 2026-12-27 (`Screenshot*.swift`, `--check-screenshot`). Under Save and Share, in File > Take Screenshot, and ⇧⌘S for an area: the visible part, the full page, an element, or an area. PNG files go to the downloads folder.
+
+- **Sharpness.** `takeSnapshot` draws the page again at any size: 4 pixels per point up to 64 megapixels, 3 up to 100, then 2. Beyond 300 megapixels the end of the page is left out, and the notice says so.
+- **Long pages.** WebKit only draws what is in view, so the page is scrolled and put together. Making the view as tall as the page was tried: `100vh` became the height of the whole page, and a page of 61,000 points took 2.4 GB. Sticky parts go to their natural place meanwhile, and fixed ones are shown once. All of that is put back.
+- **Memory.** The pixels are in a deleted file that is mapped into memory. A page of 28,000 points took 14 s, and the app never more than 37 MB.
+- **What differs from the screen.** Perspective (3D) is drawn flat. An element inside a frame of another site can't be chosen by itself, only the frame. When a web app scrolls a part of itself, the full page is that part.
+
 ## Address bar and search
 
 | Helium | Kestrel | When |
