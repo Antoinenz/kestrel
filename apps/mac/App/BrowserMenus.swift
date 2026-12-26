@@ -14,7 +14,7 @@ extension BrowserWindow {
         let zoom = NSMenuItem()
         zoom.view = ZoomRow(browser: self)
         menu.items += [zoom, Command.hideBars.item(for: self), Command.onlyPage.item(for: self), .separator(), Command.print.item(for: self), Command.find.item(for: self),
-                       .holder(String(localized: "Save and Share"), "square.and.arrow.up", NSMenu([Command.save.item(for: self), Command.copyLink.item(for: self)] + shareItem + [.separator()] + Command.shots.map { $0.item(for: self) })),
+                       .holder(String(localized: "Save and Share"), "square.and.arrow.up", NSMenu([Command.save.item(for: self), Command.copyLink.item(for: self)] + shareItem + [.separator(), Command.screenshot.item(for: self)])),
                        .holder(String(localized: "More Tools"), "wrench.and.screwdriver", NSMenu([
                            Command.duplicateTab.item(for: self), Command.pinTab.item(for: self), .separator(),
                            Command.sleepTab.item(for: self), Command.sleepOthers.item(for: self), .separator(), Command.inspector.item(for: self),

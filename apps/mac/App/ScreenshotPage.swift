@@ -23,6 +23,7 @@ enum ScreenshotPage {
 
         // Pointing
         at(x, y) {
+            this.stay();
             const v = visualViewport, p = [x / v.scale + v.offsetLeft, y / v.scale + v.offsetTop];
             let e = document.elementFromPoint(...p);
             for (let inner; e?.shadowRoot && (inner = e.shadowRoot.elementFromPoint(...p)) && inner !== e;) e = inner;
@@ -47,7 +48,24 @@ enum ScreenshotPage {
             old[name] ??= [e.style.getPropertyValue(name), e.style.getPropertyPriority(name)];
             e.style.setProperty(name, value, 'important');
         },
-        keep(e) { if (!this.places.some(p => p[0] === e)) this.places.push([e, e.scrollLeft, e.scrollTop]); },
+        keep(e) { if (this.places.some(p => p[0] === e)) this.stay(); else this.places.push([e, e.scrollLeft, e.scrollTop]); },
+        // Where the user has scrolled to is where the page stays.
+        stay() { for (const p of this.places) [p[1], p[2]] = [p[0].scrollLeft, p[0].scrollTop]; },
+
+        // Choosing an area. Nothing moves meanwhile, and the page is scrolled from outside, so that the area can be measured on it.
+        hold() {
+            const r = this.start(true);
+            if (!this.still) {
+                this.still = [...document.getAnimations().filter(a => a.playState === 'running'), ...[...all(document)].filter(e => e instanceof HTMLVideoElement && !e.paused)];
+                for (const one of this.still) one.pause();
+            }
+            return [...r, ...this.offset()];
+        },
+        to(x, y) {
+            this.scroller.scrollTo({ left: x - this.inner[0], top: y - this.inner[1], behavior: 'instant' });
+            this.stay();
+            return [...this.measure(), ...this.offset()];
+        },
         start(whole) {
             this.keep(root());
             this.whole = whole;
@@ -161,6 +179,7 @@ enum ScreenshotPage {
                 if (!had && !e.getAttribute('style')) e.removeAttribute('style');
             }
             for (const [e, x, y] of this.places.reverse()) e.scrollTo({ left: x, top: y, behavior: 'instant' });
+            for (const one of this.still ?? []) one.play()?.catch(() => {});
             delete globalThis.shot;
         },
     };

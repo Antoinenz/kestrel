@@ -63,19 +63,19 @@ extension Checks {
         TestSite.files["/dot"] = Picture.pack(dot.cgImage(forProposedRect: nil, context: nil, hints: nil)!, as: .png, quality: 1)
         TestSite.files["/app2"] = Data(Self.app.utf8)
         let (window, clipboard) = windowForClicks()
-        expect(Command.shots.allSatisfy { !window.validateMenuItem($0.item) }, "there is nothing to take in an empty tab")
+        expect(!window.validateMenuItem(Command.screenshot.item), "there is nothing to take in an empty tab")
         window.shoot(.page)
         expect(window.shot == nil, "nor does it start")
         await load("long", "Long: a/b page", in: window)
         let tab = window.selected!, view = tab.webView!
         await until("the page is there") { tab.isReady && !tab.isLoading }
-        expect(Command.shots.allSatisfy { window.validateMenuItem($0.item) }, "there is on a page")
+        expect(window.validateMenuItem(Command.screenshot.item), "there is on a page")
         let share = window.menu().items.compactMap(\.submenu).first { names($0).contains(Command.save.title) }
-        expect(share.map { Set(Command.shots.map(\.title)).isSubset(of: names($0)) && dead($0).isEmpty } == true, "all four are under Save and Share")
-        let file = NSApp.mainMenu!.items.compactMap(\.submenu).flatMap(\.items).compactMap(\.submenu).first { names($0) == Command.shots.map(\.title) }
+        expect(share.map { names($0).filter { $0.contains("Screenshot") } == [Command.screenshot.title] && dead($0).isEmpty } == true, "one command takes them, under Save and Share")
+        let file = NSApp.mainMenu!.items.compactMap(\.submenu).first { names($0).contains(Command.screenshot.title) }
         expect(file != nil, "and in the menu bar")
         let keys = NSApp.mainMenu!.items.compactMap(\.submenu).flatMap { $0.items + $0.items.flatMap { $0.submenu?.items ?? [] } }.filter { !$0.keyEquivalent.isEmpty }.map { "\($0.keyEquivalentModifierMask.rawValue) \($0.keyEquivalent)" }
-        expect(keys.count { $0 == "\(Command.shotArea.flags.rawValue) s" } == 1, "the key is free")
+        expect(keys.count { $0 == "\(Command.screenshot.flags.rawValue) s" } == 1, "the key is free")
         func picker() -> ScreenshotPicker? { window.root?.subviews.lazy.compactMap { $0 as? ScreenshotPicker }.first }
         func notice() -> ScreenshotNotice? { window.root?.subviews.lazy.compactMap { $0 as? ScreenshotNotice }.first }
         func ends(_ view: NSView?) -> [String] { view?.subviews.flatMap { [($0 as? NSTextField)?.stringValue].compactMap(\.self) + ends($0) } ?? [] }
@@ -165,8 +165,9 @@ extension Checks {
         // An area
         _ = await js(tab, "scrollTo(0, 0)")
         try? await Task.sleep(for: .milliseconds(200))
-        window.shoot(.area)
-        expect(window.window.firstResponder === picker(), "the keys go to the box")
+        window.takeScreenshot(nil)
+        expect(window.window.firstResponder === picker() && picker()?.kind == .area, "the keys go to the box")
+        await until("the page says how far it goes") { picker()?.reach != nil }
         await picture(window, "shot-area-picker")
         let small = await rect("small")
         if let shot = await shot("area", window, {
@@ -189,6 +190,33 @@ extension Checks {
         let room = NSRect(x: 0, y: 0, width: 500, height: 400), box = NSRect(x: 100, y: 100, width: 100, height: 100)
         expect(ScreenshotPicker.drag(box, .init(x: -1), by: CGSize(width: 180, height: 0), in: room) == NSRect(x: 200, y: 100, width: 80, height: 100), "an edge can be pulled over the other one")
         expect(ScreenshotPicker.drag(box, .init(moves: true), by: CGSize(width: 900, height: -900), in: room) == NSRect(x: 400, y: 0, width: 100, height: 100), "the box stays on the page")
+
+        // An area that is larger than the window: the page keeps still under it, and is scrolled
+        _ = await js(tab, "scrollTo(0, 0); document.body.animate([{ outlineColor: 'red' }, { outlineColor: 'blue' }], { duration: 400, iterations: Infinity })")
+        func moves() async -> String { await js(tab, "return document.getAnimations()[0]?.playState") as? String ?? "none" }
+        window.takeScreenshot(nil)
+        await until("the page says how far it goes") { picker()?.reach != nil }
+        expect(await moves() == "paused", "nothing moves while an area is chosen")
+        if let shot = await shot("tall area", window, {
+            guard let over = picker() else { return }
+            over.mouseDown(with: mouse(.leftMouseDown, 5, 10))
+            over.mouseDragged(with: mouse(.leftMouseDragged, 305, 400))
+            // The page moves on under the pointer, as with two fingers.
+            over.scroll(by: CGSize(width: 0, height: 1500))
+            await until("it is scrolled") { over.reach?.at.y == 1500 }
+            over.mouseUp(with: mouse(.leftMouseUp, 305, 400))
+            expect(over.box == NSRect(x: 5, y: -1490, width: 300, height: 1890), "the box stays where it is on the page \(over.box as Any)")
+            await picture(window, "shot-area-tall")
+            press(36, 13)
+        }) { expect(shot.size == "1200 × 7560" && shot.rows(4, 0xff0000) == 160 && shot.rows(4, 0x0000ff) == 0, "and all of it is taken, with what is fixed left out (\(shot.size), \(shot.rows(4, 0xff0000)))") }
+        expect(await number(tab, "return scrollY") == 1500, "the page stays where it was scrolled to")
+        await until("and moves again") { await moves() == "running" }
+        window.takeScreenshot(nil)
+        await until("the page says how far it goes") { picker()?.reach != nil }
+        picker()?.scroll(by: CGSize(width: 0, height: -800))
+        await until("it is scrolled back") { await number(tab, "return scrollY") == 700 }
+        press(53, 27)
+        await until("and stays there after Esc") { await number(tab, "return scrollY") == 700 }
 
         // Leaving
         let count = saved.count
@@ -238,13 +266,33 @@ extension Checks {
             expect(odd.height % 2 == 1 && shot.image.width == odd.width * 3 && soft == 0, "no pixel is stretched: \(soft) are soft in \(shot.size), of a page seen at \(odd)")
         }
         await load("app2", "App", in: window)
+        // Beside the part that scrolls, an area stays where it is on the screen
+        window.takeScreenshot(nil)
+        await until("the page says which part scrolls") { picker()?.reach?.seen.minX == 150 }
+        if let over = picker() {
+            func drawn(_ x: CGFloat) -> NSRect? {
+                over.mouseDown(with: mouse(.leftMouseDown, x, 20))
+                over.mouseDragged(with: mouse(.leftMouseDragged, x + 100, 120))
+                over.mouseUp(with: mouse(.leftMouseUp, x + 100, 120))
+                return over.box
+            }
+            let beside = drawn(20)
+            over.scroll(by: CGSize(width: 0, height: 500))
+            await until("it is scrolled") { over.reach?.at.y == 500 }
+            expect(over.box == beside && beside == NSRect(x: 20, y: 20, width: 100, height: 100), "one beside it does not go with it \(over.box as Any)")
+            let inside = drawn(300)
+            over.scroll(by: CGSize(width: 0, height: 50))
+            await until("it is scrolled on") { over.reach?.at.y == 550 }
+            expect(inside == NSRect(x: 300, y: 20, width: 100, height: 100) && over.box == NSRect(x: 300, y: -30, width: 100, height: 100), "one in it does \(over.box as Any)")
+        }
+        press(53, 27)
         await window.sleep([tab])
         window.newTab(nil)
         await window.sleep([tab])
         expect(!Screenshot.can(.visible, tab), "a tab that sleeps has nothing to take")
         window.go(to: URL(string: "http://127.0.0.1:9/")!)
         await until("a page fails") { window.selected?.trouble != nil }
-        expect(!window.validateMenuItem(Command.shotPage.item), "neither has an error")
+        expect(!window.validateMenuItem(Command.screenshot.item), "neither has an error")
         let hidden = session.newWindow(isPrivate: true)
         await load("long", "Long: a/b page", in: hidden)
         expect(await shot("private window", hidden) { hidden.shoot(.visible) } != nil, "private windows can save one too")

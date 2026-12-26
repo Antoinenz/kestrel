@@ -12,6 +12,8 @@ final class Screenshot {
     private let picker: ScreenshotPicker
     private var work: Task<Void, Never>?
     private var isOver = false
+    /// What a pinch had made the page, while an area is chosen on it as it is.
+    private var pinched: CGFloat?
 
     /// Pixels for each point of the page.
     static func scale(for size: CGSize) -> CGFloat {
@@ -28,9 +30,10 @@ final class Screenshot {
         browser.omnibox.dismiss()
         ScreenshotNotice.hide()
         picker.canPick = { Self.can($0, tab) }
+        picker.canScroll = !tab.isDocument
         picker.onCancel = { [weak self] in self?.end() }
         picker.onKind = { [weak self] in self?.choose($0) }
-        picker.onTake = { [weak self] in self?.take($0, box: $1) }
+        picker.onTake = { [weak self] in self?.take($0, box: $1, region: $2) }
         choose(kind)
     }
     /// A PDF is not a page that can be asked anything.
@@ -40,7 +43,8 @@ final class Screenshot {
     }
 
     private func choose(_ kind: Kind) {
-        guard kind == .area || kind == .element else { return take(kind, box: nil) }
+        guard kind == .area || kind == .element else { return take(kind) }
+        if kind == .area, view.magnification != 1 { (pinched, view.magnification) = (view.magnification, 1) }
         picker.pick(kind)
         browser.window.makeFirstResponder(picker)
     }
@@ -51,18 +55,20 @@ final class Screenshot {
         isOver = true
         work?.cancel()
         ScreenshotPage.end(view)
+        if let pinched { view.magnification = pinched }
         let hadKeys = browser.window.firstResponder === picker
         picker.leave()
         if browser.shot === self { browser.shot = nil }
         if hadKeys, browser.selected === tab { browser.window.makeFirstResponder(view) }
     }
 
-    private func take(_ kind: Kind, box: NSRect?) {
+    /// An area is given as it is seen, and also as a part of the page if that is more than can be seen at once.
+    private func take(_ kind: Kind, box: NSRect? = nil, region: CGRect? = nil) {
         guard work == nil, !isOver else { return }
         let title = tab.title
         work = Task {
             do {
-                let (canvas, scale, isCut) = kind == .page || kind == .element ? try await long(kind) : try await seen(box)
+                let (canvas, scale, isCut) = kind == .page || kind == .element || region != nil ? try await long(kind, region) : try await seen(box)
                 guard !isOver else { return }
                 picker.say(String(localized: "Saving…"))
                 let file = try await save(canvas, scale, title)
@@ -124,47 +130,53 @@ final class Screenshot {
         return (canvas, scale, false)
     }
 
-    /// The whole page or one element, however far it goes beyond the view.
-    private func long(_ kind: Kind) async throws -> (ScreenshotCanvas, CGFloat, Bool) {
+    /// The whole page, one element, or an area of the page, however far it goes beyond the view.
+    private func long(_ kind: Kind, _ region: CGRect?) async throws -> (ScreenshotCanvas, CGFloat, Bool) {
         // The user sees the page as it was, not how it moves.
         if let still = await Picture.take(of: view) { picker.cover(with: still) }
         let magnification = view.magnification
         if magnification != 1 { view.magnification = 1 }
         defer { if magnification != 1 { view.magnification = magnification } }
-        guard await ScreenshotPage.install(in: view), var all = await ScreenshotPage.ask(view, "start(\(kind == .page))"), all.count == 8 else { throw Problem.page }
+        guard await ScreenshotPage.install(in: view), var all = await ScreenshotPage.ask(view, "start(\(kind != .element))"), all.count == 8 else { throw Problem.page }
         let zoom = tab.zoom, step = CGSize(width: all[6], height: all[7])
         guard step.width >= 1, step.height >= 1 else { throw Problem.page }
+        func wanted() -> CGRect { region ?? CGRect(x: all[0], y: all[1], width: all[2], height: all[3]) }
         // At two pixels for each point, the least there is.
-        func longest() -> CGFloat { Self.most / 4 / zoom / zoom / max(all[2], 1) }
+        func longest() -> CGFloat { Self.most / 4 / zoom / zoom / max(wanted().width, 1) }
         func starts(_ from: CGFloat, _ length: CGFloat, _ step: CGFloat) -> [CGFloat] { stride(from: 0, to: max(length - 0.5, 0.5), by: step).map { from + $0 } }
+        // What is fixed to the window is shown once, at the start or the end. An area has these only if it reaches that far.
+        func ends(_ i: Int, _ count: Int) -> String {
+            let first = i == 0 && wanted().minY <= all[1] + 1, last = i == count - 1 && wanted().maxY >= all[1] + all[3] - 1
+            return "\(first), \(last)"
+        }
 
         // Pages load pictures, and add more of themselves, when these come into view.
-        let first = starts(all[1], min(all[3], longest()), step.height)
+        let first = starts(wanted().minY, min(wanted().height, longest()), step.height)
         if first.count > 1 {
             for (i, y) in first.enumerated() {
                 picker.say(String(localized: "Loading the page…"), Double(i) / Double(first.count) / 3)
-                guard !isOver, await ScreenshotPage.ask(view, "go(\(all[0]), \(y), \(i == 0), \(i == first.count - 1), \(i == first.count - 1 ? 3000 : 250))") != nil else { throw Problem.page }
+                guard !isOver, await ScreenshotPage.ask(view, "go(\(wanted().minX), \(y), \(ends(i, first.count)), \(i == first.count - 1 ? 3000 : 250))") != nil else { throw Problem.page }
             }
             guard let now = await ScreenshotPage.ask(view, "measure()"), now.count == 8 else { throw Problem.page }
             all = now
         }
 
-        let height = min(all[3], longest().rounded(.down)), isCut = height < all[3] - 1
-        let size = CGSize(width: (all[2] * zoom).rounded(), height: (height * zoom).rounded()), scale = Self.scale(for: size)
+        let whole = wanted(), height = min(whole.height, longest().rounded(.down)), isCut = height < whole.height - 1
+        let size = CGSize(width: (whole.width * zoom).rounded(), height: (height * zoom).rounded()), scale = Self.scale(for: size)
         guard size.width >= 1, size.height >= 1 else { throw Problem.page }
         guard let canvas = ScreenshotCanvas(width: Int(size.width * scale), height: Int(size.height * scale)) else { throw Problem.room }
-        let rows = starts(all[1], height, step.height), columns = starts(all[0], all[2], step.width)
+        let rows = starts(whole.minY, height, step.height), columns = starts(whole.minX, whole.width, step.width)
         for (i, y) in rows.enumerated() {
             for x in columns {
                 picker.say(String(localized: "Taking the screenshot…"), (rows.count > 1 ? 1 / 3 : 0) + Double(i) / Double(rows.count) * 2 / 3)
-                guard !isOver, let at = await ScreenshotPage.ask(view, "go(\(x), \(y), \(i == 0), \(i == rows.count - 1), 1000)") else { throw Problem.page }
+                guard !isOver, let at = await ScreenshotPage.ask(view, "go(\(x), \(y), \(ends(i, rows.count)), 1000)") else { throw Problem.page }
                 // The part of the view with what is wanted, in points.
-                let seen = CGRect(x: at[0], y: at[1], width: step.width, height: step.height).intersection(CGRect(x: all[0], y: all[1], width: all[2], height: height))
+                let seen = CGRect(x: at[0], y: at[1], width: step.width, height: step.height).intersection(CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: height))
                 guard !seen.isEmpty else { continue }
                 let part = CGRect(x: (all[4] + seen.minX - at[0]) * zoom, y: (all[5] + seen.minY - at[1]) * zoom, width: seen.width * zoom, height: seen.height * zoom).whole
                 let image = try await draw(part, scale)
                 guard !isOver else { throw Problem.page }
-                let place = CGPoint(x: ((seen.minX - all[0]) * zoom * scale).rounded(), y: ((seen.minY - all[1]) * zoom * scale).rounded())
+                let place = CGPoint(x: ((seen.minX - whole.minX) * zoom * scale).rounded(), y: ((seen.minY - whole.minY) * zoom * scale).rounded())
                 canvas.draw(image, in: CGRect(origin: place, size: CGSize(width: image.width, height: image.height)))
             }
         }
@@ -211,32 +223,34 @@ extension CGRect {
 }
 
 extension Screenshot.Kind {
-    var command: Command {
+    var title: String {
         switch self {
-        case .area: .shotArea
-        case .element: .shotElement
-        case .visible: .shotVisible
-        case .page: .shotPage
+        case .visible: String(localized: "Visible Part")
+        case .page: String(localized: "Full Page")
+        case .element: String(localized: "Element")
+        case .area: String(localized: "Area")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .visible: "macwindow"
+        case .page: "arrow.up.and.down.text.horizontal"
+        case .element: "cursorarrow.rays"
+        case .area: "rectangle.dashed"
         }
     }
 }
 extension Command {
-    static var shotArea: Self { .init(title: String(localized: "Screenshot of an Area…"), symbol: "rectangle.dashed", action: #selector(BrowserWindow.shootArea), key: "s", flags: [.command, .shift]) }
-    static var shotElement: Self { .init(title: String(localized: "Screenshot of an Element…"), symbol: "cursorarrow.rays", action: #selector(BrowserWindow.shootElement)) }
-    static var shotVisible: Self { .init(title: String(localized: "Screenshot of the Visible Part"), symbol: "macwindow", action: #selector(BrowserWindow.shootVisible)) }
-    static var shotPage: Self { .init(title: String(localized: "Screenshot of the Full Page"), symbol: "arrow.up.and.down.text.horizontal", action: #selector(BrowserWindow.shootPage)) }
-    static var shots: [Self] { [shotVisible, shotPage, shotElement, shotArea] }
+    /// What of the page is taken is chosen on the page.
+    static var screenshot: Self { .init(title: String(localized: "Take a Screenshot…"), symbol: "camera.viewfinder", action: #selector(BrowserWindow.takeScreenshot), key: "s", flags: [.command, .shift]) }
 }
 
 extension BrowserWindow {
-    @objc func shootArea(_ sender: Any?) { shoot(.area) }
-    @objc func shootElement(_ sender: Any?) { shoot(.element) }
-    @objc func shootVisible(_ sender: Any?) { shoot(.visible) }
-    @objc func shootPage(_ sender: Any?) { shoot(.page) }
+    @objc func takeScreenshot(_ sender: Any?) { shoot(.area) }
     func shoot(_ kind: Screenshot.Kind) {
         shot?.end()
         shot = Screenshot(kind, in: self)
     }
     /// Nothing if the item is about something else.
-    func canShoot(_ action: Selector?) -> Bool? { Screenshot.Kind.allCases.first { $0.command.action == action }.map { Screenshot.can($0, selected) } }
+    func canShoot(_ action: Selector?) -> Bool? { action == Command.screenshot.action ? Screenshot.can(.area, selected) : nil }
 }

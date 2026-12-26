@@ -60,7 +60,7 @@ The source of a page opens in a tab of its own under a `view-source:` address (`
 
 ## Screenshots
 
-Not from Helium; asked for by the owner. Done 2026-12-27 (`Screenshot*.swift`, `--check-screenshot`). Under Save and Share, in File > Take Screenshot, and ⇧⌘S for an area: the visible part, the full page, an element, or an area. PNG files go to the downloads folder.
+Not from Helium; asked for by the owner. Done 2026-12-27 (`Screenshot*.swift`, `--check-screenshot`). One command, under Save and Share, in the File menu and on ⇧⌘S. What is taken is chosen on the page: the visible part, the full page, an element, or an area. While an area is chosen, videos and animations stand still and the page scrolls under the box, so it can be larger than the window. PNG files go to the downloads folder.
 
 - **Sharpness.** `takeSnapshot` draws the page again at any size: 4 pixels per point up to 64 megapixels, 3 up to 100, then 2. Beyond 300 megapixels the end of the page is left out, and the notice says so.
 - **Long pages.** WebKit only draws what is in view, so the page is scrolled and put together. Making the view as tall as the page was tried: `100vh` became the height of the whole page, and a page of 61,000 points took 2.4 GB. Sticky parts go to their natural place meanwhile, and fixed ones are shown once. All of that is put back.

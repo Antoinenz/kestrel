@@ -28,7 +28,7 @@ enum MainMenu {
             item(String(localized: "Close Tab"), #selector(BrowserWindow.closeTab), "w"),
             item(String(localized: "Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift]),
             .separator(),
-            Command.save.item, .holder(String(localized: "Take Screenshot"), NSMenu(Command.shots.map(\.item))), Command.copyLink.item, Command.downloads.item,
+            Command.save.item, Command.screenshot.item, Command.copyLink.item, Command.downloads.item,
             .separator(),
             Command.importData.item,
             .separator(),
