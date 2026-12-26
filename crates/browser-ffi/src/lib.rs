@@ -2,6 +2,7 @@
 
 mod import;
 mod report;
+mod sites;
 mod storage;
 mod sync;
 
@@ -12,7 +13,7 @@ use browser_core::{
     omnibox,
     search::{self, Engine},
     sleep,
-    store::{Bookmark, Store},
+    store::{Bookmark, SiteChoice, Store},
 };
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
@@ -179,6 +180,7 @@ pub struct Core {
     history: Arc<Mutex<History>>,
     /// The oldest first.
     bookmarks: Mutex<Vec<Bookmark>>,
+    choices: sites::Choices,
     /// Where they are kept, and for which profile. Private windows have none.
     kept: Option<(Arc<Disk>, i64)>,
 }
@@ -364,7 +366,7 @@ impl Core {
 }
 
 impl Core {
-    fn stored(disk: Arc<Disk>, profile: i64, bookmarks: Vec<Bookmark>) -> Self {
+    fn stored(disk: Arc<Disk>, profile: i64, bookmarks: Vec<Bookmark>, choices: Vec<SiteChoice>) -> Self {
         let history = Arc::<Mutex<History>>::default();
         let filling = Arc::clone(&history);
         // Visits from now on are written after this has read the file, so none is counted twice.
@@ -378,7 +380,7 @@ impl Core {
             *history = stored;
             Ok(())
         });
-        Self { history, bookmarks: Mutex::new(bookmarks), kept: Some((disk, profile)) }
+        Self { history, bookmarks: Mutex::new(bookmarks), choices: sites::from(choices), kept: Some((disk, profile)) }
     }
 
     /// What other devices have changed, and is on disk already. What was changed here in this moment stays.

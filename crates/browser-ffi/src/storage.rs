@@ -118,7 +118,8 @@ impl Storage {
     /// The address bar, history and bookmarks of a profile. Its stored history arrives a moment later.
     pub fn core(&self, profile: i64) -> Arc<Core> {
         let bookmarks = self.reader().bookmarks(profile).unwrap_or_default();
-        let core = Arc::new(Core::stored(Arc::clone(&self.disk), profile, bookmarks));
+        let choices = self.reader().site_choices(profile).unwrap_or_default();
+        let core = Arc::new(Core::stored(Arc::clone(&self.disk), profile, bookmarks, choices));
         let mut cores = self.cores.lock().unwrap_or_else(PoisonError::into_inner);
         cores.retain(|(_, core)| core.strong_count() > 0);
         cores.push((profile, Arc::downgrade(&core)));
@@ -310,6 +311,7 @@ mod tests {
         core.record_visit("https://a.nz/", "Kite");
         core.record_visit("https://b.nz/1", "Hawk");
         core.hide_site("b.nz");
+        core.choose_for_site("a.nz", "zoom", Some("1.5".into()));
         let tab = SavedTab { id: 3, url: "https://a.nz/".into(), title: "Kite".into(), pinned: true, last_seen: 5 };
         storage.save_window(SavedWindow { id: 1, profile: profile.id, selected: Some(3), tabs: vec![tab] });
         storage.save_state(3, vec![1, 2, 3]);
@@ -325,6 +327,7 @@ mod tests {
         assert_eq!(storage.next_tab().unwrap(), 4);
         assert_eq!(TabList::restore(&windows[0]).selected(), Some(3));
         let core = storage.core(1);
+        assert_eq!(core.site_choice("a.nz", "zoom").as_deref(), Some("1.5"));
         core.record_visit("https://a.nz/", "");
         core.wait_for_history();
         assert_eq!(core.suggest("kit", 5)[0].title, "Kite");
