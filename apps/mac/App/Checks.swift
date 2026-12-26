@@ -40,6 +40,7 @@ final class Checks {
             case "--check-report": await checks.report()
             case "--check-sync": await checks.sync()
             case "--check-home": await checks.homePage()
+            case "--check-start": await checks.startPage()
             case "--check-motion": await checks.motion()
             case "--check-loading": await checks.loading()
             case "--check-card": await checks.tabCard()
@@ -2247,7 +2248,7 @@ final class Checks {
             try! small.representation(using: .png, properties: [:])!.write(to: icons.appending(path: URL(string: url)!.host()! + ".png"))
         }
         session.historyChanged()
-        let sites = ["wikipedia.org", "github.com", "news.ycombinator.com", "mail.proton.me", "developer.apple.com", "rossi.nz", "rnz.co.nz", "localhost:5173"]
+        let sites = ["Wikipedia", "Github", "Ycombinator News", "Proton Mail", "Apple Developer", "Rossi", "RNZ", "localhost:5173"]
         await until("the sites come in order, one tile for each") { names(window) == sites }
         window.window.contentView!.layoutSubtreeIfNeeded()
         expect(Set(buttons(window).map(\.frame.minY)).count == 1, "in one row")
@@ -2302,12 +2303,12 @@ final class Checks {
         _ = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .eventTracking, dequeue: true)
         middle.performClick(nil)
         await until("and one with Command") { window.tabs.count == 6 && window.selected?.url == nil && isTyping(window) }
-        choose("Remove", in: button("rossi.nz", in: window)?.menu(for: press(.otherMouseUp, .center)))
-        await until("a site can be removed, and the next one moves up") { !names(window).contains("rossi.nz") && buttons(window).filter { !$0.isRow }.count == 11 }
+        choose("Remove", in: button("Rossi", in: window)?.menu(for: press(.otherMouseUp, .center)))
+        await until("a site can be removed, and the next one moves up") { !names(window).contains("Rossi") && buttons(window).filter { !$0.isRow }.count == 11 }
         core.recordVisit(url: "https://rossi.nz/", title: "")
         session.historyChanged()
         try? await Task.sleep(for: .milliseconds(200))
-        expect(!names(window).contains("rossi.nz"), "it stays away after another visit")
+        expect(!names(window).contains("Rossi"), "it stays away after another visit")
         choose("Remove Bookmark", in: button("std – Rust", in: window)?.menu(for: press(.otherMouseUp, .center)))
         await until("a bookmark, too") { !names(window).contains("std – Rust") && core.bookmarks().count == 2 }
 
@@ -2316,7 +2317,7 @@ final class Checks {
         (window.omnibox.field.currentEditor() as? NSTextView)?.insertTab(nil)
         for _ in 0..<40 {
             defer { window.window.selectNextKeyView(nil) }
-            if let button = window.window.firstResponder as? HomeButton { reached.append(button.accessibilityLabel() ?? "") } else if !reached.isEmpty { break }
+            if let button = window.window.firstResponder as? HomeButton { reached.append(button.accessibilityLabel() ?? "") } else if !reached.isEmpty, !(window.window.firstResponder is HomeLink) { break }
         }
         expect(reached == names(window) + names(window, rows: true), "the Tab key goes through all of them \(reached)")
         let spoken = buttons(window).map { NSAccessibility.unignoredDescendant(of: $0) as? any NSAccessibilityProtocol }
@@ -2416,7 +2417,7 @@ final class Checks {
         // Deleting, and private windows
         await window.profile.delete(since: .distantPast, history: true, sites: false, files: false)
         session.historyChanged()
-        await until("deleting the history empties it") { !names(window).contains("wikipedia.org") && names(window).contains("WebKit Blog") }
+        await until("deleting the history empties it") { !names(window).contains("Wikipedia") && names(window).contains("WebKit Blog") }
         core.recordVisit(url: "https://rossi.nz/", title: "")
         expect(core.topSites(limit: 5).map(\.host) == ["rossi.nz"], "and forgets what was removed")
         let hidden = session.newWindow(isPrivate: true)
@@ -2436,6 +2437,190 @@ final class Checks {
         var info = rusage_info_v4()
         _ = withUnsafeMutablePointer(to: &info) { p in p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) } }
         return Int(info.ri_phys_footprint / 1_048_576)
+    }
+
+    /// Names, icons, and what the user changes on the page of a new tab.
+    private func startPage() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = AppDelegate.shared!
+        app.useForChecks(session)
+        func every<V: NSView>(_ kind: V.Type, in view: NSView?) -> [V] { view.map { [$0].compactMap { $0 as? V } + $0.subviews.flatMap { every(kind, in: $0) } } ?? [] }
+        let window = session.newWindow(), core = window.profile.core
+        window.window.setContentSize(NSSize(width: 1240, height: 820))
+        func buttons(rows: Bool = false) -> [HomeButton] { every(HomeButton.self, in: window.home).filter { !$0.isHidden && $0.isRow == rows }.sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) } }
+        func names(rows: Bool = false) -> [String] { window.window.contentView!.layoutSubtreeIfNeeded(); return buttons(rows: rows).map { $0.accessibilityLabel() ?? "" } }
+        func button(_ name: String) -> HomeButton { buttons().first { $0.accessibilityLabel() == name } ?? HomeButton() }
+        func link(_ name: String) -> HomeLink? { every(HomeLink.self, in: window.home).first { $0.title == name && !$0.isHidden } }
+        func event(_ type: NSEvent.EventType, _ at: NSPoint = .zero) -> NSEvent { NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        func press(_ key: String, _ code: UInt16, on button: HomeButton) { button.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!) }
+        func fill(_ name: String?, _ address: String?, _ then: NSApplication.ModalResponse = .alertFirstButtonReturn) async {
+            await until("it asks") { window.window.attachedSheet != nil }
+            guard let sheet = window.window.attachedSheet else { return }
+            for (label, text) in [("Name", name), ("Address", address)] {
+                guard let text, let field = every(NSTextField.self, in: sheet.contentView).first(where: { $0.isEditable && $0.accessibilityLabel() == label }) else { continue }
+                field.stringValue = text
+                field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification))
+            }
+            if then == .stop { return }
+            window.window.endSheet(sheet, returnCode: then)
+            await until("and closes") { window.window.attachedSheet == nil }
+        }
+
+        // An icon for a site that was never opened
+        let tiny = NSBitmapImageRep(data: NSImage(systemSymbolName: "bird.fill", accessibilityDescription: nil)!.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+        expect(Icons.links(in: "<LINK href='/a?x&amp;y' rel='apple-touch-icon'><link data-href=no rel=\"shortcut icon\" href=/b.png><link rel=mask-icon href=/c>") == ["/b.png", "/a?x&y"], "the icons a page names are found")
+        TestSite.files["/"] = Data("<title>Front</title><link rel='stylesheet' href='/x'><link rel='icon' href='/bird.png'>".utf8)
+        let shut = folder.appending(path: "Shut"), other = folder.appending(path: "Other")
+        for i in 1...2 {
+            let icons = Icons(folder: shut)
+            var isThere = false
+            icons.fetch([site], { isThere = true })
+            try? await Task.sleep(for: .milliseconds(700))
+            expect(!isThere && TestSite.asked["/favicon.ico"] == 1 && TestSite.asked["/bird.png"] == 1, i == 1 ? "a site can have none" : "which is remembered after a restart")
+        }
+        Icons(folder: nil).fetch([site]) {}
+        try? await Task.sleep(for: .milliseconds(300))
+        expect(TestSite.asked["/favicon.ico"] == 1, "private windows ask nobody")
+        TestSite.files["/bird.png"] = tiny
+        let icons = Icons(folder: other)
+        icons.fetch([site, site]) {}
+        await until("one that its page names is used") { icons.icon(for: self.site) != nil }
+        expect(TestSite.asked["/favicon.ico"] == 2 && Icons(folder: other).icon(for: site) != nil, "asked for once, and kept on disk")
+
+        // Its tile, and names
+        let here = "127.0.0.1:\(site.port!)"
+        for (url, visits, title) in [("\(site)/article", 9, ""), ("https://www.tiktok.com/", 8, "TikTok - Make Your Day"), ("https://photos.example.org/a", 7, "Photos - Immich"), ("https://photos.example.org/b", 6, "Albums - Immich"),
+                                     ("https://github.com/a", 5, "a/b · GitHub"), ("https://kokako.lan/", 4, ""), ("https://mail.proton.me/", 3, ""), ("https://rnz.co.nz/", 2, "")] {
+            for _ in 0..<visits { core.recordVisit(url: url, title: title) }
+        }
+        session.historyChanged()
+        await until("sites go by their names") { names() == ["Immich", here, "TikTok", "GitHub", "Kokako", "Proton Mail", "RNZ"] }
+        await until("a tile gets an icon although the site was never opened") { button(here).icon != nil }
+        TestSite.files["/named"] = Data("<title>Red kite</title><meta property='og:site_name' content=' Kite  Club '>".utf8)
+        window.go(to: site.appending(path: "named"))
+        let named = window.selected!
+        await until("a page loads") { named.title == "Red kite" && !named.isLoading }
+        window.newTab(nil)
+        await until("a page says what its site is called") { core.topSites(limit: 8).contains { $0.host == here && $0.name == "Kite Club" } }
+        session.historyChanged()
+        await until("and the tile, too") { names().contains("Kite Club") }
+        let second = await TestSite.start()
+        TestSite.files["/web"] = Data("<title>Web</title><link rel=manifest href=/app.json>".utf8)
+        TestSite.files["/app.json"] = Data(#"{"name":"Kea","short_name":"K"}"#.utf8)
+        window.go(to: second.appending(path: "web"))
+        await until("or its manifest does") { core.topSites(limit: 9).contains { $0.name == "Kea" } }
+        core.hideSite(host: "127.0.0.1:\(second.port!)")
+        window.newTab(nil)
+        for (url, name) in [("https://webkit.org/", "WebKit"), ("https://www.wikipedia.org/", "Wikipedia")] { core.saveBookmark(url: url, title: name) }
+        session.bookmarksChanged()
+        await until("all are there") { names() == ["Immich", "Kite Club", "TikTok", "GitHub", "Kokako", "Proton Mail", "RNZ", "WebKit", "Wikipedia"] }
+
+        // Changing them
+        expect(link("Edit") != nil && link("Show All") != nil && link("Add…") == nil && link("Reset…") == nil && button("TikTok").cross == nil, "at rest there is Edit, and Show All")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        await picture(window, "170-start")
+        link("Edit")?.performClick(nil)
+        expect(link("Done") != nil && link("Add…") != nil && button("TikTok").cross != nil && button("WebKit").cross == nil, "while editing, sites can be removed and added")
+        await picture(window, "171-start-editing")
+        button("TikTok").cross?.performClick(nil)
+        await until("the cross removes a site") { !names().contains("TikTok") && link("Reset…") != nil }
+        core.recordVisit(url: "https://www.tiktok.com/", title: "")
+        session.historyChanged()
+        try? await Task.sleep(for: .milliseconds(200))
+        expect(!names().contains("TikTok"), "which stays away after another visit")
+
+        // From the second place to the fourth
+        let tile = button("Kite Club"), from = tile.convert(NSPoint(x: tile.bounds.midX, y: 20), to: nil), to = button("Kokako").convert(NSPoint(x: tile.bounds.midX + 6, y: 24), to: nil)
+        tile.mouseDown(with: event(.leftMouseDown, from))
+        tile.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: from.x + 2, y: from.y)))
+        expect(names()[1] == "Kite Club", "a hand that is not quite still moves nothing")
+        tile.mouseDragged(with: event(.leftMouseDragged, to))
+        session.historyChanged()
+        await picture(window, "172-start-dragging")
+        let order = buttons().filter { $0.frame.minY < button("WebKit").frame.minY }.sorted { $0.frame.minX < $1.frame.minX }.map { $0.accessibilityLabel() ?? "" }
+        expect(order.prefix(4) == ["Immich", "GitHub", "Kokako", "Kite Club"], "the others make room \(order)")
+        tile.mouseUp(with: event(.leftMouseUp, to))
+        await until("a dragged site is kept where it was dropped") { core.topSites(limit: 8)[3].name == "Kite Club" && core.topSites(limit: 8).map(\.isKept) == [false, false, false, true, false, false] }
+        expect(window.selected?.url == nil && window.window.attachedSheet == nil, "and is not opened")
+        for _ in 0..<30 { core.recordVisit(url: "https://rnz.co.nz/", title: "") }
+        session.historyChanged()
+        await until("where it stays when others are visited more") { names().prefix(4) == ["RNZ", "Immich", "GitHub", "Kite Club"] }
+        window.window.makeFirstResponder(button("GitHub"))
+        press("\u{F702}", 123, on: button("GitHub"))
+        await until("the arrow keys move one, too") { names().prefix(4) == ["RNZ", "GitHub", "Immich", "Kite Club"] }
+        expect((window.window.firstResponder as? HomeButton)?.accessibilityLabel() == "GitHub", "and it keeps the keyboard")
+
+        // The form
+        press("\r", 36, on: button("Kokako"))
+        await fill(nil, "two words", .stop)
+        func save() -> NSButton? { every(NSButton.self, in: window.window.attachedSheet?.contentView).first { $0.title == "Save" } }
+        expect(save()?.isEnabled == false, "words are no address")
+        await fill("Party", "kokako.example/queue", .stop)
+        expect(save()?.isEnabled == true, "this is one")
+        if let sheet = window.window.attachedSheet { await picture(sheet, "173-start-form") }
+        await fill("Party", "kokako.example/queue")
+        await until("a site gets another name and address") { names().contains("Party") && !names().contains("Kokako") }
+        expect(core.topSites(limit: 8).first { $0.name == "Party" }?.url == "http://kokako.example/queue", "which it opens")
+        link("Add…")?.performClick(nil)
+        await fill("", "kakapo.nz")
+        await until("a site can be added, and names itself") { names().contains("Kakapo") }
+        let wanted = core.topSites(limit: 8).map(\.url)
+        session.storage.flush()
+        let again = session.storage.core(profile: window.profile.id!)
+        again.waitForHistory()
+        expect(again.topSites(limit: 8).map(\.url) == wanted && again.topSites(limit: 8).contains { $0.name == "Kite Club" }, "everything is the same after a restart")
+        press("\u{1b}", 53, on: button("Immich"))
+        expect(link("Edit") != nil && button("Immich").cross == nil, "Escape ends the editing")
+        choose("Remove", in: button("Kakapo").menu(for: event(.rightMouseDown)))
+        await until("the menu removes one, too") { !names().contains("Kakapo") }
+        expect(button("Kite Club").menu(for: event(.rightMouseDown))?.items.first { $0.title == "Keep in Place" }?.state == .on, "it says which ones are kept")
+        link("Edit")?.performClick(nil)
+        window.window.setContentSize(NSSize(width: 560, height: 700))
+        await picture(window, "174-start-narrow")
+        window.window.setContentSize(NSSize(width: 1240, height: 820))
+        for view in every(NSView.self, in: window.window.contentView) { view.userInterfaceLayoutDirection = .rightToLeft; view.needsLayout = true }
+        await picture(window, "175-start-right-to-left")
+        for view in every(NSView.self, in: window.window.contentView) { view.userInterfaceLayoutDirection = .leftToRight; view.needsLayout = true }
+        link("Reset…")?.performClick(nil)
+        await fill(nil, nil)
+        await until("a reset brings all of them back") { !core.hasArrangedSites() && names().contains("TikTok") && names().contains("Kokako") && !names().contains("Party") && link("Edit") != nil }
+
+        // Bookmarks
+        choose("Edit…", in: button("WebKit").menu(for: event(.rightMouseDown)))
+        await fill("Engine", "https://webkit.org/blog/")
+        await until("a bookmark can be changed, and keeps its place") { core.bookmarks().map(\.title) == ["Engine", "Wikipedia"] && core.bookmarks()[0].url == "https://webkit.org/blog/" && names().suffix(2) == ["Engine", "Wikipedia"] }
+        choose("Edit…", in: button("Engine").menu(for: event(.rightMouseDown)))
+        await fill("Nothing", nil, .alertSecondButtonReturn)
+        expect(core.bookmarks()[0].title == "Engine", "Cancel changes nothing")
+        link("Show All")?.performClick(nil)
+        await until("the window with all bookmarks opens") { NSApp.windows.contains { $0.title == "Bookmarks" && $0.isVisible } }
+        NSApp.windows.first { $0.title == "Bookmarks" }?.close()
+
+        // Closed tabs
+        for page in ["article", "other"] {
+            window.go(to: site.appending(path: page))
+            let tab = window.selected!
+            await until("a page loads") { tab.title.lowercased() == page && !tab.isLoading }
+            window.newTab(nil)
+            window.close(tab)
+        }
+        await until("closed tabs are listed") { names(rows: true).prefix(2) == ["Other", "Article"] }
+        let row = buttons(rows: true)[0]
+        expect(row.cross == nil, "without crosses")
+        row.mouseEntered(with: event(.mouseMoved))
+        expect(row.cross != nil && buttons(rows: true)[1].cross == nil, "except for the row under the pointer")
+        await picture(window, "176-start-closed")
+        row.cross?.performClick(nil)
+        await until("which takes it off the list") { names(rows: true).first == "Article" }
+        expect(!window.closedTabs.contains { $0.title == "Other" }, "for good")
+        press("\u{7f}", 51, on: buttons(rows: true)[0])
+        await until("so does the Delete key") { !names(rows: true).contains("Article") }
+        let count = window.tabs.count
+        window.reopenTab(nil)
+        expect(window.tabs.count <= count + 1 && !window.tabs.contains { ["Other", "Article"].contains($0.title) }, "and neither can be opened again")
+        session.storage.flush()
+        expect(session.storage.takeError() == nil, "everything is written")
+        print(failures == 0 ? "All fine" : "\(failures) wrong")
     }
 
     func picture(_ window: NSWindow, _ name: String) async {
