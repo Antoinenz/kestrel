@@ -82,7 +82,7 @@ enum MainMenu {
             .separator(),
             Command.sleepTab.item, Command.sleepOthers.item,
             .separator(),
-            Command.sideTabs.item,
+            Command.sideTabs.item, Command.toolbarTabs.item,
             .separator(),
         ] + numbers)
         let window = menu(String(localized: "Window"), [

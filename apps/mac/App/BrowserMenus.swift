@@ -140,7 +140,7 @@ extension BrowserWindow {
     /// For a right click on an empty place among the tabs.
     func stripMenu() -> NSMenu {
         NSMenu([Command.newTab.item(for: self), Command.reopenTab.item(for: self), Command.bookmarkAll.item(for: self), .separator(),
-                Command.sideTabs.item(for: self), Command.settings.item(for: self)])
+                Command.sideTabs.item(for: self), Command.toolbarTabs.item(for: self), .separator(), Command.settings.item(for: self)])
     }
 
     /// The menu of a tab, which need not be the one in front.

@@ -9,7 +9,7 @@ enum Settings {
     static func start() {
         UserDefaults.standard.register(defaults: [
             "restoresTabs": true, "holdsToQuit": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
-            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "sideWidth": 200, "look": Look.system.rawValue,
+            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
         chooseEngine()
@@ -58,6 +58,14 @@ enum Settings {
     static var hasTabsAtSide: Bool {
         get { flag("tabsAtSide") }
         set { UserDefaults.standard.set(newValue, forKey: "tabsAtSide") }
+    }
+    /// Everything in one row. Being at the side goes before it, and going back from there leads here again.
+    static var hasTabsInToolbar: Bool {
+        get { flag("tabsInToolbar") && !hasTabsAtSide }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "tabsInToolbar")
+            if newValue { hasTabsAtSide = false }
+        }
     }
     static var sideWidth: CGFloat {
         get { UserDefaults.standard.double(forKey: "sideWidth") }

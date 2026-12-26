@@ -34,6 +34,7 @@ extension Command {
     static var duplicateTab: Self { .init(title: String(localized: "Duplicate Tab"), symbol: "plus.square.on.square", action: #selector(BrowserWindow.duplicateTab)) }
     static var pinTab: Self { .init(title: String(localized: "Pin Tab"), symbol: "pin", action: #selector(BrowserWindow.pinTab)) }
     static var sideTabs: Self { .init(title: String(localized: "Show Tabs at the Side"), symbol: "sidebar.leading", action: #selector(AppDelegate.toggleSideTabs)) }
+    static var toolbarTabs: Self { .init(title: String(localized: "Show Tabs in the Toolbar"), symbol: "menubar.rectangle", action: #selector(AppDelegate.toggleToolbarTabs)) }
     static var sleepTab: Self { .init(title: String(localized: "Sleep Tab"), symbol: "moon", action: #selector(BrowserWindow.sleepTab), key: "s", flags: [.command, .option]) }
     static var sleepOthers: Self { .init(title: String(localized: "Sleep Other Tabs"), symbol: "moon.stars", action: #selector(BrowserWindow.sleepOthers), key: "s", flags: [.command, .option, .shift]) }
 

@@ -8,12 +8,14 @@ extension NSView {
     var isMirrored: Bool { userInterfaceLayoutDirection == .rightToLeft }
 }
 
-/// Tabs, then toolbar, then page. With the tabs at the side the toolbar comes first. The find bar, the suggestions and what
+/// Tabs, then toolbar, then page. With the tabs at the side the toolbar comes first, or it holds them itself. The find bar, the suggestions and what
 /// is said about a tab lie over the page.
 final class RootView: NSView {
     private let edge = SideEdge()
     /// How wide the tabs are at the side, or nothing when they are at the top.
     var side: CGFloat? { didSet { needsLayout = true } }
+    /// The toolbar has the tabs in it, and lays them out.
+    var isCompact = false { didSet { needsLayout = true } }
     /// The page has no corners of its own and reaches the edges of the window.
     var isSquare = false { didSet { needsLayout = true } }
     /// The window buttons are not there in full screen.
@@ -47,19 +49,21 @@ final class RootView: NSView {
         let rim = isSquare ? 0 : gap
         edge.isHidden = side == nil
         (content.isSquare, content.hasNeighbour) = (isSquare, side != nil)
-        let top: CGFloat
+        let top: CGFloat, buttons: CGFloat = isFullScreen ? 0 : 80
         if let side {
             top = gap + row + gap
             // Always some room for the page.
-            let side = min(side, max(TabStrip.narrow, width - 320)), height = bounds.height - top - gap, buttons: CGFloat = isFullScreen ? 0 : 80
+            let side = min(side, max(TabStrip.narrow, width - 320)), height = bounds.height - top - gap
             lay(bar, gap + buttons, gap, width - buttons, row)
             lay(strip, gap, top, side, height)
             lay(content, gap + side + gap, top, bounds.width - side - gap * 2 - rim, bounds.height - top - rim)
             lay(edge, gap + side - 1, top, gap + 2, height)
         } else {
-            top = Look.header
-            lay(strip, gap, gap, width, row)
-            lay(bar, gap, gap + row + gap, width, row)
+            top = isCompact ? gap + row + gap : Look.header
+            if isCompact { lay(bar, gap + buttons, gap, width - buttons, row) } else {
+                lay(strip, gap, gap, width, row)
+                lay(bar, gap, gap + row + gap, width, row)
+            }
             lay(content, rim, top, bounds.width - rim * 2, bounds.height - top - rim)
         }
         lay(find, bounds.width - gap - 14 - FindBar.size.width, top + 10, FindBar.size.width, FindBar.size.height)

@@ -67,7 +67,7 @@ import UniformTypeIdentifiers
             return String(decoding: text.prefix { $0 != 0 }, as: UTF8.self)
         }
         let info = ProcessInfo.processInfo, tabs = session.windows.flatMap(\.tabs), app = NSApp.effectiveAppearance
-        let look = [app.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light", Settings.hasTabsAtSide ? "tabs at the side" : "tabs on top",
+        let look = [app.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light", Settings.hasTabsAtSide ? "tabs at the side" : Settings.hasTabsInToolbar ? "tabs in the toolbar" : "tabs on top",
                     NSScroller.preferredScrollerStyle == .overlay ? "scroll bars that hide" : "scroll bars that stay"]
         return ["\(name) \(AppDelegate.version)", "macOS \(info.operatingSystemVersionString)",
                 "\(system("hw.model")), \(info.physicalMemory >> 30) GB, \(NSScreen.screens.count) screen(s)",

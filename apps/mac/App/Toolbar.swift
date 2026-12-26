@@ -19,6 +19,8 @@ final class Toolbar: NSView {
     private let update = UpdateButton()
     private let more = IconButton("", "")
     private var isLoading = false
+    /// The tabs are in it, between the address and what belongs to the browser.
+    var hasTabs = false { didSet { needsLayout = true } }
 
     init(browser: BrowserWindow) {
         self.browser = browser
@@ -92,7 +94,7 @@ final class Toolbar: NSView {
         }
         needsLayout = true
     }
-    func button(for id: String) -> NSView { own.first { $0.id == id }?.button ?? (extensions.isHidden ? more : extensions) }
+    func button(for id: String) -> NSView { [own.first { $0.id == id }?.button, extensions].compactMap(\.self).first { !$0.isHidden && $0.frame.width > 0 } ?? more }
     @objc private func useExtension(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue, let button = sender as? ExtensionButton else { return }
         // A second click closes the popup. The press has often closed it already, as any click beside it does.
@@ -152,7 +154,15 @@ final class Toolbar: NSView {
 
     // MARK: Layout
 
+    /// The least room for the address and the tabs together.
+    private static let least: CGFloat = 260
+
     override var isFlipped: Bool { true }
+    /// The tabs lie below, so that the address can grow over them.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self && hasTabs && browser.strip.frame.contains(point) ? nil : hit
+    }
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
     }
@@ -160,17 +170,41 @@ final class Toolbar: NSView {
     override func layout() {
         super.layout()
         let (row, step) = (Look.row, Look.row + 2)
-        for (i, b) in [back, forward, reload].enumerated() { lay(b, CGFloat(i) * step, 0, row, row) }
+        let trailing = ([more, update, profile, downloads, extensions] + own.reversed().map(\.button)).filter { !$0.isHidden }
+        func width(_ view: NSView) -> CGFloat { view === update ? update.intrinsicContentSize.width + 20 : row }
+        // Beside the tabs there may be too little room for all buttons. Those go first that can be reached in another way.
+        var missing: [NSView] = []
+        if hasTabs {
+            var room = bounds.width - step * 3 - 6 - trailing.reduce(0) { $0 + width($1) + 2 }
+            for view in own.reversed().map(\.button) + (forward.isEnabled ? [] : [forward]) + [extensions, profile, forward] where room < Self.least {
+                guard !view.isHidden, !missing.contains(view) else { continue }
+                missing.append(view)
+                room += step
+            }
+        }
+        var start: CGFloat = 0
+        for button in [back, forward, reload] {
+            let isMissing = missing.contains(button)
+            lay(button, start, 0, isMissing ? 0 : row, row)
+            if !isMissing { start += step }
+        }
+        start += 4
         // From the end towards the address, which takes what is left.
         var end = bounds.width
-        let trailing: [NSView] = [more, update, profile, downloads, extensions] + own.reversed().map(\.button)
-        for view in trailing where !view.isHidden {
-            let width = view === update ? update.intrinsicContentSize.width + 20 : row
+        for view in trailing {
+            let width = missing.contains(view) ? 0 : width(view)
             lay(view, end - width, 0, width, row)
-            end -= width + 2
+            if width > 0 { end -= width + 2 }
         }
-        let start = step * 3 + 4
-        lay(box, start, 0, end - 2 - start, row)
+        end -= 2
+        if hasTabs {
+            let room = end - start, address = min(350, max(Self.least / 2, room * 0.38)).rounded(), tabs = start + address + 5
+            browser.strip.frame = NSRect(x: frame.minX + (isMirrored ? bounds.width - end : tabs), y: frame.minY, width: max(0, end - tabs), height: row)
+            // The suggestions need more, and get it from the tabs, which stay where they are.
+            let wide = omnibox.list.isHidden ? address : max(address, min(room, 640))
+            lay(box, start, 0, wide, row)
+            browser.strip.covered = max(0, wide - address - 5)
+        } else { lay(box, start, 0, end - start, row) }
 
         // The list is one piece with the field and has no ring, so there is none while it is open.
         box.hasRing = omnibox.isEditing && omnibox.list.isHidden && (window?.isKeyWindow == true || Session.isCheck)

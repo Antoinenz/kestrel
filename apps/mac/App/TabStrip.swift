@@ -1,6 +1,6 @@
 import AppKit
 
-/// The tabs, in a row at the top or in a list at the side. Laid out by hand. Every tab is at its place at once, and when a few
+/// The tabs, in a row at the top or in the toolbar, or in a list at the side. Laid out by hand. Every tab is at its place at once, and when a few
 /// of them come, go or move, only the picture of it slides (Motion.swift).
 final class TabStrip: NSView {
     private unowned let browser: BrowserWindow
@@ -9,9 +9,9 @@ final class TabStrip: NSView {
     private var leaving: [TabItem] = []
     /// How many tabs came or went since the last layout, or nothing if all of them stayed where they were.
     private var changes: Int?
-    private var laid: (size: NSSize, isAtSide: Bool)?
+    private var laid: (size: NSSize, isAtSide: Bool, isInToolbar: Bool)?
     private let plus = PlusButton()
-    /// At the side, the tabs that are not pinned. They scroll when there are many.
+    /// At the side and in the toolbar, the tabs that are not pinned. They scroll when there are many.
     private let list = ListView()
     /// Where each tab is, as if everything ran from left to right.
     private var slots: [NSRect] = []
@@ -24,9 +24,13 @@ final class TabStrip: NSView {
     /// Of a tab that is not pinned, with the gap after it.
     private var width = widest
     var isAtSide = false { didSet { if isAtSide != oldValue { (offset, shouldReveal) = (0, true); reload() } } }
+    /// In one row with the address. There is less room, so the tabs only shrink to their icons, and scroll after that.
+    var isInToolbar = false { didSet { if isInToolbar != oldValue { (offset, shouldReveal) = (0, true); reload() } } }
+    /// So much at the start is behind the address, while that has suggestions.
+    var covered: CGFloat = 0 { didSet { if covered != oldValue { findPointer() } } }
     /// The window buttons are not there in full screen.
     var isFullScreen = false { didSet { needsLayout = true } }
-    private var leading: CGFloat { isFullScreen ? 0 : 80 }
+    private var leading: CGFloat { isFullScreen || isInToolbar ? 0 : 80 }
     /// How far the list is scrolled.
     private var offset: CGFloat = 0
     private var shouldReveal = false
@@ -86,15 +90,15 @@ final class TabStrip: NSView {
 
     override func layout() {
         super.layout()
-        let isSame = laid.map { $0 == (bounds.size, isAtSide) } ?? false, scrolled = offset
+        let isSame = laid.map { $0 == (bounds.size, isAtSide, isInToolbar) } ?? false, scrolled = offset
         // More at a time would be a blur, and a window that changes its size moves everything by itself.
         var moves = isSame && window?.isVisible == true && Motion.amount != .none && changes.map { $0 <= 3 } ?? false
         let before = moves ? items.map { (place(of: $0), seen($0)) } : [], sign = moves ? seen(plus) : .zero
         if !isSame { items.forEach { $0.stop() }; plus.layer?.removeAllAnimations(); card.hide() }
         if changes != nil || !isSame, !moves { sweep(to: 0) }
-        (laid, changes) = ((bounds.size, isAtSide), nil)
+        (laid, changes) = ((bounds.size, isAtSide, isInToolbar), nil)
 
-        list.isHidden = !isAtSide
+        list.isHidden = !isAtSide && !isInToolbar
         plus.isRow = isAtSide
         if isAtSide { layList() } else { layRow() }
 
@@ -142,23 +146,38 @@ final class TabStrip: NSView {
 
     private func layRow() {
         let pins = browser.tabs.filter(\.isPinned).count
-        let room = bounds.width - leading - Look.row - Look.gap * 2 - CGFloat(pins) * Self.pinned
+        // In the toolbar, some of the room stays free to move the window by.
+        let start = leading + CGFloat(pins) * Self.pinned, room = bounds.width - start - Look.row - (isInToolbar ? 20 : Look.gap * 2)
         // Not rounded, or what is left over would change with every tab, and the button behind them would jump about.
         width = min(frozenWidth ?? Self.widest, Self.widest, room / CGFloat(max(1, items.count - pins)))
+        if isInToolbar { scrollRow(pins, from: start, room: max(0, room)) }
         var end = leading, x = leading
         slots = browser.tabs.map { tab in
             let start = x
             end += tab.isPinned ? Self.pinned : width
             x = end.rounded()
-            return NSRect(x: start, y: 0, width: x - start - Look.gap, height: Look.row)
+            return NSRect(x: start - (isInToolbar && !tab.isPinned ? offset : 0), y: 0, width: x - start - Look.gap, height: Look.row)
         }
         for (item, slot) in zip(items, slots) {
-            let at = drag.flatMap { $0.tab === item.tab ? min(max($0.at.x, leading), x - Look.gap - slot.width) : nil } ?? slot.minX
-            put(item, in: self, NSRect(x: at, y: 0, width: slot.width, height: slot.height))
-            item.isOnlyIcon = item.tab?.isPinned == true
+            let at = drag.flatMap { $0.tab === item.tab ? min(max($0.at.x, leading), x - offset - Look.gap - slot.width) : nil } ?? slot.minX
+            let isInside = isInToolbar && item.tab?.isPinned != true
+            put(item, in: isInside ? list : self, NSRect(x: isInside ? at - start : at, y: 0, width: slot.width, height: slot.height))
+            item.isOnlyIcon = item.tab?.isPinned == true || isInToolbar && slot.width < 40
         }
         if plus.superview !== self { addSubview(plus) }
-        lay(plus, x, 0, Look.row, Look.row)
+        lay(plus, isInToolbar ? min(x, start + max(0, room)) : x, 0, Look.row, Look.row)
+    }
+    /// Tabs keep the width of an icon. If that is too much for the room, they lie in it like a long strip that can be moved.
+    private func scrollRow(_ pins: Int, from start: CGFloat, room: CGFloat) {
+        width = max(width, Self.pinned)
+        lay(list, start, 0, room, Look.row)
+        let others = browser.tabs.count - pins
+        if shouldReveal, room > 0, let i = browser.tabs.firstIndex(where: { $0 === browser.selected }), i >= pins {
+            let x = CGFloat(i - pins) * width
+            offset = min(max(offset, x + width - room), x)
+        }
+        if room > 0 { shouldReveal = false }
+        offset = min(max(offset, 0), max(0, CGFloat(others) * width - room))
     }
 
     /// Pinned tabs are tiles in rows of as many as fit. The others follow below, one per line.
@@ -206,9 +225,11 @@ final class TabStrip: NSView {
     // MARK: Mouse
 
     override func scrollWheel(with event: NSEvent) {
-        guard isAtSide else { return super.scrollWheel(with: event) }
+        guard isAtSide || isInToolbar else { return super.scrollWheel(with: event) }
         card.hide()
-        offset -= event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 10)
+        // A row can be moved both ways, because a wheel only turns one way.
+        let (x, y) = (event.scrollingDeltaX * (isMirrored ? -1 : 1), event.scrollingDeltaY)
+        offset -= (isAtSide || abs(y) > abs(x) ? y : x) * (event.hasPreciseScrollingDeltas ? 1 : 10)
         needsLayout = true
     }
 
@@ -230,7 +251,7 @@ final class TabStrip: NSView {
     private var dwell: Timer?
 
     private func findPointer() {
-        let at = pointer().map { convert($0, from: nil) }.flatMap { bounds.contains($0) ? $0 : nil }
+        let at = pointer().map { convert($0, from: nil) }.flatMap { bounds.contains($0) && (isMirrored ? bounds.width - $0.x : $0.x) >= covered ? $0 : nil }
         func isUnder(_ view: NSView) -> Bool {
             guard let home = view.superview, !view.isHidden, let at = at.map({ convert($0, to: home) }) else { return false }
             return view.frame.contains(at) && home.bounds.contains(at)
@@ -312,6 +333,10 @@ final class TabStrip: NSView {
         drag = (held.tab, NSPoint(x: at.x - held.grip.x, y: at.y - held.grip.y))
         // The list follows when the pointer leaves it.
         if isAtSide, !held.tab.isPinned { offset += at.y > bounds.height ? 8 : at.y < list.frame.minY ? -8 : 0 }
+        else if isInToolbar, !held.tab.isPinned {
+            let list = isMirrored ? bounds.width - list.frame.maxX : list.frame.minX
+            offset += at.x > list + self.list.frame.width ? 8 : at.x < list ? -8 : 0
+        }
         let middle = NSPoint(x: at.x - held.grip.x + slots[i].width / 2, y: isAtSide ? at.y - held.grip.y + slots[i].height / 2 : slots[i].midY)
         // To the nearest place among its own kind.
         let to = slots.indices.filter { browser.tabs[$0].isPinned == held.tab.isPinned }.min { a, b in

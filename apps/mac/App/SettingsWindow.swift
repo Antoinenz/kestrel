@@ -142,6 +142,7 @@ private struct AppearancePage: View {
     let session: Session
     @AppStorage("look") private var look = Settings.Look.system
     @AppStorage("tabsAtSide") private var tabsAtSide = false
+    @AppStorage("tabsInToolbar") private var tabsInToolbar = false
     @AppStorage("showsSites") private var showsSites = true
     @AppStorage("showsWholeAddress") private var showsWholeAddress = false
     @AppStorage("showsStar") private var showsStar = true
@@ -150,6 +151,11 @@ private struct AppearancePage: View {
     @AppStorage("showsLinks") private var showsLinks = true
     @AppStorage("showsOutline") private var showsOutline = true
     @AppStorage("roundsPage") private var roundsPage = true
+
+    private enum Place { case top, side, toolbar }
+    private var place: Binding<Place> {
+        Binding { tabsAtSide ? .side : tabsInToolbar ? .toolbar : .top } set: { (tabsAtSide, tabsInToolbar) = ($0 == .side, $0 == .toolbar) }
+    }
 
     var body: some View {
         Page {
@@ -163,9 +169,10 @@ private struct AppearancePage: View {
                 .labelsHidden().fixedSize()
             }
             Choices("Tabs:") {
-                Picker("Tabs:", selection: $tabsAtSide) {
-                    Text("At the top").tag(false)
-                    Text("At the side").tag(true)
+                Picker("Tabs:", selection: place) {
+                    Text("At the top").tag(Place.top)
+                    Text("At the side").tag(Place.side)
+                    Text("In the toolbar").tag(Place.toolbar)
                 }
                 .labelsHidden().fixedSize()
             }
@@ -189,7 +196,7 @@ private struct AppearancePage: View {
                 Toggle("Profile", isOn: $showsProfile)
             }
         }
-        .onChange(of: [tabsAtSide, showsSites, showsWholeAddress, showsStar, showsExtensions, showsProfile, showsLinks, showsOutline, roundsPage]) { session.followSettings() }
+        .onChange(of: [tabsAtSide, tabsInToolbar, showsSites, showsWholeAddress, showsStar, showsExtensions, showsProfile, showsLinks, showsOutline, roundsPage]) { session.followSettings() }
         .onChange(of: look) { Settings.dress() }
     }
 }
