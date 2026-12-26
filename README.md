@@ -44,7 +44,7 @@ The interface follows Helium. The engine is WebKit, the one in Safari. The logic
 
 Needs a Mac with Apple silicon and macOS 15.4 or later.
 
-1. Download the zip from [Releases](https://github.com/Antoinenz/kestrel-browser/releases/latest), open it, and move Kestrel to Applications.
+1. Download the zip from [Releases](https://github.com/Antoinenz/kestrel/releases/latest), open it, and move Kestrel to Applications.
 2. Open Kestrel. macOS stops it the first time, because Apple hasn't checked it: that takes a paid developer account.
 3. Go to System Settings > Privacy & Security, scroll down, and choose Open Anyway. This is needed once.
 

@@ -15,7 +15,7 @@ APP_ID_dev = com.antoinenz.browser.dev
 APP_ID = $(APP_ID_$(CHANNEL))
 
 // The $() keeps the slashes from starting a comment.
-HOMEPAGE = https:/$()/github.com/Antoinenz/kestrel-browser
+HOMEPAGE = https:/$()/github.com/Antoinenz/kestrel
 // Where update.json is, and the public half of the key that signs it (docs/14-releases.md).
 UPDATE_FEED_release = $(HOMEPAGE)/releases/latest/download
 UPDATE_FEED = $(UPDATE_FEED_$(CHANNEL))

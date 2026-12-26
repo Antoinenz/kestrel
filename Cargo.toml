@@ -7,7 +7,7 @@ version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-only"
 authors = ["Antoine Rossi"]
-repository = "https://github.com/Antoinenz/kestrel-browser"
+repository = "https://github.com/Antoinenz/kestrel"
 publish = false
 
 [profile.release]
