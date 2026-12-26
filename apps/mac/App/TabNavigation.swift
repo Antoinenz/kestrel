@@ -8,7 +8,12 @@ extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error, at: url) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === self.webView { died() } }
 
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        let policy = await policy(for: action)
+        if policy == .allow { dress(preferences, for: action) }
+        return (policy, preferences)
+    }
+    private func policy(for action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .allow }
         if action.shouldPerformDownload { return .download }
         let isClick = action.navigationType == .linkActivated
@@ -109,6 +114,8 @@ extension Tab: WKUIDelegate {
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // A link or a form that opens a tab is no pop-up. WebKit's own block would stop those too.
+        if rules[.popups] == .block, action.navigationType == .other { return nil }
         let view = PageView(frame: webView.bounds, configuration: configuration)
         view.isInspectable = true
         view.allowsBackForwardNavigationGestures = true

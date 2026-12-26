@@ -45,6 +45,11 @@ final class Tab: NSObject {
     /// What the pointer was over last, for the context menu.
     var pointed: (link: URL?, image: URL?)
     var nextIsDocument = false
+    /// What the user has chosen for its site, as WebKit was told when the page was loaded, and for the next one.
+    private(set) var rules: [Permission: Permission.Choice] = [:]
+    var nextRules: [Permission: Permission.Choice] = [:]
+    /// The site its zoom is for.
+    var zoomedSite: String?
     /// Messages the page has shown since it was loaded.
     var dialogs = 0
     /// The user does not want any more of them.
@@ -83,7 +88,7 @@ final class Tab: NSObject {
         guard let url else { return webView == nil ? String(localized: "New Tab") : String(localized: "Loading…") }
         return url.host() ?? url.lastPathComponent
     }
-    var zoom: CGFloat = 1 { didSet { webView?.pageZoom = zoom } }
+    var zoom: CGFloat = 1 { didSet { webView?.pageZoom = zoom; saved?.zoom = zoom } }
 
     // MARK: Pages
 
@@ -366,7 +371,8 @@ final class Tab: NSObject {
     func committed(_ view: WKWebView) {
         (hasTyped, typedInFrame, isDocument, hasMedia) = (false, false, nextIsDocument, false)
         (dialogs, isMuzzled) = (0, false)
-        servers = [:]
+        (servers, rules) = ([:], nextRules)
+        followZoom()
         // It may be at another site now.
         hush()
         if trouble != nil {

@@ -8,8 +8,8 @@ extension Tab {
     /// By itself or with its whole site.
     var isSilent: Bool { isMuted || hasMutedSite }
     var hasMutedSite: Bool {
-        guard let muted = owner?.profile.mutedSites, !muted.isEmpty, let host = url?.host() else { return false }
-        return muted.contains(host)
+        guard let muted = owner?.profile.mutedSites, !muted.isEmpty, let site = url?.siteKey else { return false }
+        return muted.contains(site)
     }
     static let canMute = WKWebView.instancesRespond(to: Selector(("_setPageMuted:"))) && WKWebView.instancesRespond(to: Selector(("_mediaMutedState")))
 
@@ -29,10 +29,10 @@ extension BrowserWindow {
         soundChanged(tab)
     }
     /// All its tabs in this profile, now and later.
-    func muteSite(_ host: String, _ isMuted: Bool) {
-        if isMuted { profile.mutedSites.insert(host) } else { profile.mutedSites.remove(host) }
+    func muteSite(_ site: String, _ isMuted: Bool) {
+        profile.choose(.sound, isMuted ? .block : nil, at: site)
         for window in session.windows where window.profile === profile {
-            for tab in window.tabs where tab.url?.host() == host {
+            for tab in window.tabs where tab.url?.siteKey == site {
                 tab.hush()
                 window.soundChanged(tab)
             }
@@ -40,9 +40,9 @@ extension BrowserWindow {
     }
     /// A click on the speaker. What is silent can be heard again, whatever the reason was.
     func toggleSound(_ tab: Tab) {
-        if tab.hasMutedSite, let host = tab.url?.host() {
+        if tab.hasMutedSite, let site = tab.url?.siteKey {
             tab.isMuted = false
-            muteSite(host, false)
+            muteSite(site, false)
         } else { mute(tab, !tab.isMuted) }
     }
     func soundChanged(_ tab: Tab) {

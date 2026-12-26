@@ -368,7 +368,7 @@ extension Tab: WKWebExtensionTab {
     func isMuted(for context: WKWebExtensionContext) -> Bool { isSilent }
     func setMuted(_ muted: Bool, for context: WKWebExtensionContext) async throws { owner?.mute(self, muted) }
     func setPinned(_ pinned: Bool, for context: WKWebExtensionContext) async throws { owner?.pin(self, pinned) }
-    func setZoomFactor(_ zoomFactor: Double, for context: WKWebExtensionContext) async throws { zoom = zoomFactor }
+    func setZoomFactor(_ zoomFactor: Double, for context: WKWebExtensionContext) async throws { owner?.setZoom(zoomFactor, of: self) }
     func loadURL(_ url: URL, for context: WKWebExtensionContext) async throws { load(URLRequest(url: url)); owner?.tabTurned(self) }
     func reload(fromOrigin: Bool, for context: WKWebExtensionContext) async throws { if fromOrigin { webView?.reloadFromOrigin() } else { reload() } }
     func goBack(for context: WKWebExtensionContext) async throws { goBack() }

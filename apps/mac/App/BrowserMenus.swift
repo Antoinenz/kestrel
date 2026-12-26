@@ -195,8 +195,8 @@ extension BrowserWindow {
             item(tab.isMuted ? String(localized: "Unmute Tab") : String(localized: "Mute Tab"), tab.isMuted ? "speaker.wave.2" : "speaker.slash", isEnabled: canMute && !hasMutedSite) { [weak self] in
                 self?.mute(tab, !tab.isMuted)
             },
-            item(hasMutedSite ? String(localized: "Unmute Site") : String(localized: "Mute Site"), hasMutedSite ? "speaker.wave.2" : "speaker.slash", isEnabled: canMute && host != nil) { [weak self] in
-                if let host { self?.muteSite(host, !hasMutedSite) }
+            item(hasMutedSite ? String(localized: "Unmute Site") : String(localized: "Mute Site"), hasMutedSite ? "speaker.wave.2" : "speaker.slash", isEnabled: canMute && site != nil) { [weak self] in
+                if let site { self?.muteSite(site, !hasMutedSite) }
             },
             .separator(),
             item(String(localized: "Sleep Tab"), "moon", isEnabled: tab.webView != nil && tabs.count > 1) { [weak self] in Task { await self?.sleep([tab]) } },

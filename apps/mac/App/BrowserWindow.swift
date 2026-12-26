@@ -522,7 +522,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     private func zoom(_ change: (CGFloat) -> CGFloat) {
         guard let selected else { return }
         let new = min(max(change(selected.zoom), 0.3), 5)
-        selected.zoom = abs(new - 1) < 0.02 ? 1 : new
+        setZoom(abs(new - 1) < 0.02 ? 1 : new, of: selected)
     }
 
     var isBookmarked: Bool { (selected?.url).map { profile.marks.isBookmarked(url: $0.absoluteString) } ?? false }

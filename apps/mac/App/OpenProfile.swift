@@ -13,7 +13,7 @@ final class OpenProfile {
     /// Private windows share those of the profile they were opened from.
     let extensions: Extensions?
     let certificates: Certificates
-    /// Hosts whose tabs make no sound, until the app quits.
+    /// Those whose tabs make no sound. Kept here too, because every tab asks each time the tabs are drawn.
     var mutedSites: Set<String> = []
     private let pageKey: PageKey
     /// A web view with a blank page loaded, so its process is already running.
@@ -29,6 +29,7 @@ final class OpenProfile {
         pageKey = PageKey(file: folder.appending(path: "Keys/\(info.data)"))
         certificates = Certificates(file: folder.appending(path: "Certificates/\(info.data).json"))
         extensions = Extensions(id: UUID(uuidString: info.data), store: store, file: folder.appending(path: "Extensions/\(info.data).json"))
+        readMutedSites()
         refillSpare(after: .milliseconds(500))
     }
 

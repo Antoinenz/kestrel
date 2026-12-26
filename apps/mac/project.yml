@@ -60,6 +60,7 @@ targets:
         NSCameraUsageDescription: Websites you allow can use the camera.
         NSMicrophoneUsageDescription: Websites you allow can use the microphone.
         NSLocationUsageDescription: Websites you allow can see where you are.
+        NSLocationWhenInUseUsageDescription: Websites you allow can see where you are.
         CFBundleURLTypes:
           - CFBundleTypeRole: Viewer
             CFBundleURLName: Web address
