@@ -7,7 +7,7 @@ enum HoldToQuit {
     /// Says what to do, and returns once the keys are up. True if they were down long enough.
     static func isMeant(by press: NSEvent) -> Bool {
         let sign = HoldSign(over: NSApp.keyWindow ?? NSApp.mainWindow)
-        sign.show(for: time)
+        sign.show()
         let isLong = !isLetGo(press, before: .now.addingTimeInterval(time))
         // Or the app that comes to the front next would get the same keys, and quit as well.
         while isLong, NSApp.isActive, !isLetGo(press, before: .now.addingTimeInterval(0.2)) {}
@@ -22,44 +22,37 @@ enum HoldToQuit {
     }
 }
 
-/// `Hold ⌘Q to quit`, with a line that fills up. Never takes the keyboard.
-private final class HoldSign: NSPanel {
-    private let line = CALayer()
-
+/// `Hold ⌘Q to quit`, high on the screen, where the eyes are. Never takes the keyboard.
+final class HoldSign: NSPanel {
     init(over window: NSWindow?) {
-        let size = NSSize(width: 230, height: 64), around = window?.frame ?? NSScreen.main?.visibleFrame ?? .zero
-        super.init(contentRect: NSRect(x: around.midX - size.width / 2, y: around.midY - size.height / 2, width: size.width, height: size.height),
-                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        (isReleasedWhenClosed, isOpaque, backgroundColor, ignoresMouseEvents, level) = (false, false, .clear, true, .popUpMenu)
-        let back = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        (back.material, back.state) = (.hudWindow, .active)
-        back.wantsLayer = true
-        back.layer?.cornerRadius = 16
-        back.layer?.masksToBounds = true
         let label = NSTextField(labelWithString: String(localized: "Hold ⌘Q to quit"))
-        label.font = .systemFont(ofSize: 15, weight: .medium)
+        label.font = .systemFont(ofSize: 24, weight: .medium)
+        label.textColor = .white
         label.alignment = .center
-        label.frame = NSRect(x: 0, y: 26, width: size.width, height: 20)
+        let text = label.intrinsicContentSize
+        let size = NSSize(width: max(text.width.rounded(.up) + 112, 340), height: 92)
+        let screen = (window?.screen ?? NSScreen.main)?.frame ?? .zero
+        // A little over a quarter of the way down.
+        let at = NSPoint(x: (screen.midX - size.width / 2).rounded(), y: (screen.maxY - screen.height * 0.29 - size.height / 2).rounded())
+        super.init(contentRect: NSRect(origin: at, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        (isReleasedWhenClosed, isOpaque, backgroundColor, hasShadow, ignoresMouseEvents, level) = (false, false, .clear, false, true, .popUpMenu)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let back = NSView(frame: NSRect(origin: .zero, size: size))
+        back.wantsLayer = true
+        back.layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.8).cgColor
+        back.layer?.cornerRadius = 22
+        label.frame = NSRect(x: 0, y: ((size.height - text.height) / 2).rounded(), width: size.width, height: text.height.rounded(.up))
         back.addSubview(label)
-        line.frame = CGRect(x: 0, y: 0, width: size.width, height: 4)
-        line.anchorPoint = .zero
-        line.position = .zero
-        line.backgroundColor = NSColor.controlAccentColor.cgColor
-        back.layer?.addSublayer(line)
         contentView = back
     }
 
-    func show(for time: Double) {
-        orderFrontRegardless()
-        let grow = CABasicAnimation(keyPath: "bounds.size.width")
-        (grow.fromValue, grow.duration) = (0, time)
-        line.add(grow, forKey: nil)
-    }
+    func show() { orderFrontRegardless() }
     func hide(after time: Double) {
-        if time > 0 {
-            line.removeAllAnimations()
-            line.isHidden = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) {
+            NSAnimationContext.runAnimationGroup({
+                $0.duration = 0.2
+                self.animator().alphaValue = 0
+            }, completionHandler: { MainActor.assumeIsolated { self.close() } })
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + time) { self.close() }
     }
 }
