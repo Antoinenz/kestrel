@@ -26,8 +26,11 @@ This is a UI choice, not an engine limit. Since we own the UI, we can remove it.
 - One view per window, shared by all its empty tabs. Its buttons are made once and only get other names.
 - It comes up as it was. After the focus is set, a background task compares the version of the history with the one it knows, and only looks for the top sites if that has changed. No timers. The database is only waited for once, when the history is read at the start.
 - The top sites come from the history in memory (`History::top_sites`): 2 to 5 ms for 30,000 pages, depending on what else the Mac does. Search results do not count. A site that was removed stays away until its last page is deleted from the history.
+- What the user changes there (`arrange_sites`): a tile that was moved, renamed or added is kept at its place, and the sites visited most fill the places between. A removed one is hidden. Both are kept per profile on this device and are not synced.
+- A tile has the name the site gives itself (`SiteNames.swift`: its meta tags, then its web app manifest). For a site that was never opened here, `sites.rs` makes one from the titles in the history, then from the host. Such names are deleted with the last page of the site.
+- A tile whose site was never opened here, as after an import, gets its icon while the page is shown (`Icons.fetch`): from `/favicon.ico` or what the front page names, only from the site itself, without cookies, three at a time. A site without one is left alone for two weeks. Private windows never ask.
 
-`--check-home` measures it. On the development Mac, in a Debug build, a new tab is ready for typing after 2 to 6 ms, with the page or without; the difference is smaller than that between two runs. 300 new tabs in a row take 0.8 to 1.7 s and make no further page, web view or web process.
+`--check-home` measures it. On the development Mac, in a Debug build, a new tab is ready for typing after 2 to 6 ms, with the page or without; the difference is smaller than that between two runs. 300 new tabs in a row take 0.8 to 1.7 s and make no further page, web view or web process. `--check-start` covers names, icons and changing the sites.
 
 ## Acceptance criteria
 
