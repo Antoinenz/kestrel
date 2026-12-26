@@ -165,9 +165,9 @@ final class Toolbar: NSView {
         let hit = super.hitTest(point)
         return hit === self && hasTabs && browser.strip.frame.contains(point) ? nil : hit
     }
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
-    }
+    override var mouseDownCanMoveWindow: Bool { false }
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar) func holdsWindow() -> NSRect { bounds }
+    override func mouseDown(with event: NSEvent) { WindowMove.start(window, event) }
 
     override func layout() {
         super.layout()
@@ -248,6 +248,7 @@ final class AddressBox: NSView {
         layer?.borderColor = NSColor.controlAccentColor.cgColor
         layer?.borderWidth = hasRing ? 2 : 0
     }
+    override var mouseDownCanMoveWindow: Bool { false }
     override func mouseDown(with event: NSEvent) {
         guard let field else { return }
         // In a text that is being typed, this places the insertion point.
@@ -313,6 +314,9 @@ class IconButton: NSButton {
         menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
         (isOpen, hovered) = (false, false)
     }
+    override var mouseDownCanMoveWindow: Bool { false }
+    /// One that is grey would hand the click on to the bar below, and that moves the window.
+    override func mouseDown(with event: NSEvent) { if isEnabled { super.mouseDown(with: event) } }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)

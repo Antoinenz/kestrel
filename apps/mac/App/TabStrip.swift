@@ -54,8 +54,17 @@ final class TabStrip: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
+    override var mouseDownCanMoveWindow: Bool { false }
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar) func holdsWindow() -> NSRect { bounds }
+    /// The gaps between tabs belong to them, or a drag that starts a point beside one would move the window.
+    override func mouseDown(with event: NSEvent) { if !press(near: event) { WindowMove.start(window, event) } }
+    override func mouseDragged(with event: NSEvent) { pull(event) }
+    override func mouseUp(with event: NSEvent) { release() }
+    func press(near event: NSEvent) -> Bool {
+        let at = convert(event.locationInWindow, from: nil)
+        guard let item = items.first(where: { $0.isInView && place(of: $0).insetBy(dx: -Look.gap, dy: -Look.gap - 1).contains(at) }), let tab = item.tab else { return false }
+        press(tab, event)
+        return true
     }
     /// Tabs have their own. The button for a new tab does not, so it leads here, too.
     override func menu(for event: NSEvent) -> NSMenu? { browser.stripMenu() }
@@ -471,6 +480,7 @@ final class TabItem: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = isLeaving ? nil : super.hitTest(point)
         return isOnlyIcon && hit != nil && hit === speaker ? self : hit

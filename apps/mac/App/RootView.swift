@@ -8,6 +8,22 @@ extension NSView {
     var isMirrored: Bool { userInterfaceLayoutDirection == .rightToLeft }
 }
 
+/// For empty places among the bars, the only ones the window is moved by. Left to itself, macOS moves it by everything in the
+/// title bar that does not refuse, tabs too, and it decides that before a view hears of the click. Refusing takes more than
+/// `mouseDownCanMoveWindow`: macOS asks for a rectangle, which only its own controls answer by themselves. So the root view and
+/// the bars answer it for all that is in them (`holdsWindow`), and an empty place asks to move the window here.
+enum WindowMove {
+    static func start(_ window: NSWindow?, _ event: NSEvent) {
+        #if DEBUG
+        if Session.isCheck { count += 1; return }
+        #endif
+        if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
+    }
+    #if DEBUG
+    static var count = 0
+    #endif
+}
+
 /// Tabs, then toolbar, then page. With the tabs at the side the toolbar comes first, or it holds them itself. The find bar, the suggestions and what
 /// is said about a tab lie over the page, and so do all the bars while they are hidden and somebody needs them.
 final class RootView: NSView {
@@ -20,8 +36,8 @@ final class RootView: NSView {
     var isSquare = false { didSet { needsLayout = true } }
     /// The window buttons are not there in full screen.
     var isFullScreen = false { didSet { needsLayout = true } }
-    private let strip: NSView, bar: NSView, content: PageArea, find: NSView, list: NSView
-    init(strip: NSView, bar: NSView, content: PageArea, find: NSView, list: NSView, card: NSView) {
+    private let strip: TabStrip, bar: NSView, content: PageArea, find: NSView, list: NSView
+    init(strip: TabStrip, bar: NSView, content: PageArea, find: NSView, list: NSView, card: NSView) {
         (self.strip, self.bar, self.content, self.find, self.list) = (strip, bar, content, find, list)
         super.init(frame: .zero)
         wantsLayer = true
@@ -38,6 +54,17 @@ final class RootView: NSView {
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = Look.window.cgColor }
+    override var mouseDownCanMoveWindow: Bool { false }
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar) func holdsWindow() -> NSRect { bounds }
+    /// Around the bars. What was not wanted by the page or something over it ends up here, too, and does nothing.
+    override func mouseDown(with event: NSEvent) {
+        let at = convert(event.locationInWindow, from: nil), hit = superview.flatMap { hitTest($0.convert(event.locationInWindow, from: nil)) }
+        guard at.y <= header, hit === self || hit === shelf || hit === column else { return }
+        // Right above the tabs still means the tab.
+        if !strip.press(near: event) { WindowMove.start(window, event) }
+    }
+    override func mouseDragged(with event: NSEvent) { strip.pull(event) }
+    override func mouseUp(with event: NSEvent) { strip.release() }
     /// Clicks on an empty place, in the toolbar or an empty tab, end up here.
     var makeMenu: (() -> NSMenu)?
     override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
@@ -193,7 +220,7 @@ final class RootView: NSView {
     }
 }
 
-/// What the bars lie on when they are over the page. The window can be moved by it.
+/// What the bars lie on when they are over the page. Clicks go on to the root view.
 private final class BarBack: NSView {
     init() {
         super.init(frame: .zero)
@@ -205,9 +232,8 @@ private final class BarBack: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = Look.window.cgColor }
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
-    }
+    override var mouseDownCanMoveWindow: Bool { false }
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar) func holdsWindow() -> NSRect { bounds }
 }
 
 /// Between the tabs at the side and the page, to change how wide they are.
