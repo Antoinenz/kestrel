@@ -3,7 +3,7 @@
 ## Making a release
 
 1. Set `MARKETING_VERSION` in `apps/mac/Config/Version.xcconfig`. That is the only place with the version.
-2. Add a `## <version>` section to `CHANGELOG.md`. People read it under What's New in the app and on the release page.
+2. Add a `## <version>` section to `CHANGELOG.md`. People read it under What's New in the app and on the release page. The app shows headings, lists, bold and code, so group the lines under `### New`, `### Better` and `### Fixed` when there are many.
 3. Commit, push, and wait for CI.
 4. `git tag v0.1.0 && git push origin v0.1.0`
 

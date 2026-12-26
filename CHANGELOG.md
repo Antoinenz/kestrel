@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.1
+
+- The first click on the address field selects all of it
+- One screenshot command, ⇧⌘S. What to take is chosen on the page
+- While you choose an area, the page stands still and scrolls under your box, so the area can be larger than the window
+- Full page screenshots are sharp
+- The web inspector opens below the page, not above it, and stays with its tab
+- The window about an update is easier to read. You'll see it from the update after this one
+- The picture of a tab is above its details, which give only the name of the site
+- An empty tab of a private window is called New Private Tab
+- In the Extensions menu, the pin is easier to see and the highlights line up
+- The buttons in the address field no longer show the text cursor, and their highlights line up
+- The menu button no longer stays highlighted after its menu closes
+
 ## 0.8.0
 
 - **One row.** Tabs can sit in the toolbar, beside the address. View > Show Tabs in the Toolbar
