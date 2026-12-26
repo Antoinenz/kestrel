@@ -295,6 +295,7 @@ class IconButton: NSButton {
     /// When its panel closed, if it has one instead of a menu. Seconds since the Mac started.
     var closed: TimeInterval?
     private let size: CGFloat
+    private var isForMenu = false
     init(_ symbol: String, _ name: String, size: CGFloat = 13) {
         self.size = size
         super.init(frame: .zero)
@@ -313,8 +314,7 @@ class IconButton: NSButton {
     }
     /// Opens when pressed, like every menu on the Mac.
     func opensMenu(_ target: AnyObject, _ action: Selector) {
-        (self.target, self.action) = (target, action)
-        sendAction(on: .leftMouseDown)
+        (self.target, self.action, isForMenu) = (target, action, true)
         setAccessibilityRole(.menuButton)
     }
     /// Below the button, on the side where there is room.
@@ -323,12 +323,26 @@ class IconButton: NSButton {
         let start = isMirrored ? bounds.width - menu.size.width : 0
         let isLate = (superview.map { $0.convert(frame, to: nil).midX } ?? 0) > (window?.frame.width ?? 0) / 2
         isOpen = true
+        // A menu only says that it has closed once it has faded, and until then the button would still look pressed.
+        // This comes as it starts to go. AppKit does not list it, so what follows the menu stays in case it goes away.
+        let going = NotificationCenter.default.addObserver(forName: Notification.Name("NSMenuWillEndTrackingNotification"), object: menu, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rest() }
+        }
         menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        NotificationCenter.default.removeObserver(going)
+        rest()
+    }
+    private func rest() {
+        highlight(false)
         (isOpen, hovered) = (false, false)
     }
     override var mouseDownCanMoveWindow: Bool { false }
-    /// One that is grey would hand the click on to the bar below, and that moves the window.
-    override func mouseDown(with event: NSEvent) { if isEnabled { super.mouseDown(with: event) } }
+    /// One that is grey would hand the click on to the bar below, and that moves the window. A menu opens at once, not
+    /// through the button's own tracking, which would keep it pressed until the menu is gone.
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        if isForMenu { _ = sendAction(action, to: target) } else { super.mouseDown(with: event) }
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
