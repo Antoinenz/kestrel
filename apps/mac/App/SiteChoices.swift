@@ -73,6 +73,38 @@ enum Permission: String, CaseIterable {
     }
 }
 
+/// Asks macOS whether the app may know where the Mac is. WebKit asks in a way that brings up no question there, and the page
+/// then waits for an answer that never comes.
+final class LocationQuestion: NSObject, @preconcurrency CLLocationManagerDelegate {
+    private static let shared = LocationQuestion()
+    /// Returns once macOS has an answer. The checks have their own, so that macOS asks nobody.
+    static var put: () async -> Void = { await shared.ask() }
+    private let manager = CLLocationManager()
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    private func ask() async {
+        guard manager.authorizationStatus == .notDetermined else { return }
+        await withCheckedContinuation { answer in
+            waiting.append(answer)
+            guard waiting.count == 1 else { return }
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            // On a Mac it is this that brings up the question.
+            manager.startUpdatingLocation()
+            // The page goes on without an answer at some point.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.done() }
+        }
+    }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus != .notDetermined { done() }
+    }
+    private func done() {
+        manager.stopUpdatingLocation()
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+
 extension URL {
     /// What choices are kept under: the host, and the port if there is one, because different servers can be behind them.
     var siteKey: String? {
@@ -168,7 +200,10 @@ extension Tab {
     @available(macOS 27, *)
     func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo) async -> WKPermissionDecision {
         // Many pages ask for it as soon as they load, also in a tab that nobody looks at.
-        self === owner?.selected ? answer([.location], for: frame) : .deny
+        guard self === owner?.selected else { return .deny }
+        let decision = answer([.location], for: frame)
+        if decision != .deny { await LocationQuestion.put() }
+        return decision
     }
     /// Only the page in front gets anything without a question, and only for itself, not for another site in a frame.
     private func answer(_ asked: [Permission], for frame: WKFrameInfo) -> WKPermissionDecision {

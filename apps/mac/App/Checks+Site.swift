@@ -114,9 +114,11 @@ extension Checks {
         await capture(window)
         if Permission.offered.contains(.location) {
             // Only refused here. An answer of yes would make macOS ask whoever uses this Mac.
+            var asked = 0
+            LocationQuestion.put = { asked += 1 }
             window.choose(.location, .block, at: key)
             let said = await js(tab, "return await new Promise(done => navigator.geolocation.getCurrentPosition(() => done('yes'), e => done(e.code + ' ' + e.message)))") as? String ?? "nothing"
-            expect(said.hasPrefix("1 "), "a page is refused the location without a question: \(said)")
+            expect(said.hasPrefix("1 ") && asked == 0, "a page is refused the location without a question, also without one of macOS: \(said)")
         }
 
         // Kept, and taken back
