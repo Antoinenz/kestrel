@@ -203,6 +203,7 @@ final class Checks {
 
         // Private
         var hidden = session.newWindow(isPrivate: true)
+        expect(hidden.selected?.title == "New Private Tab" && hidden.window.title == "New Private Tab" && window.selected != nil, "an empty tab of a private window says what it is: \(hidden.window.title)")
         hidden.go(to: site.appending(path: "article"))
         await until("a private page loads") { hidden.selected?.title == "Article" }
         await picture(hidden, "5-private")

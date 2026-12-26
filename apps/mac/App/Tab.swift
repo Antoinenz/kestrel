@@ -85,7 +85,7 @@ final class Tab: NSObject {
         if let source, source.url == url { return source.title }
         if saved != nil, !savedTitle.isEmpty { return savedTitle }
         if saved == nil, trouble == nil, let title = webView?.title, !title.isEmpty { return title }
-        guard let url else { return webView == nil ? String(localized: "New Tab") : String(localized: "Loading…") }
+        guard let url else { return webView != nil ? String(localized: "Loading…") : owner?.isPrivate == true ? String(localized: "New Private Tab") : String(localized: "New Tab") }
         return url.host() ?? url.lastPathComponent
     }
     var zoom: CGFloat = 1 { didSet { webView?.pageZoom = zoom; saved?.zoom = zoom } }

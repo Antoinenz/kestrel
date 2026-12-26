@@ -27,6 +27,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     private(set) lazy var strip = TabStrip(browser: self)
     private lazy var bar = Toolbar(browser: self)
     var root: RootView? { window.contentView as? RootView }
+    var isPrivate: Bool { profile.id == nil }
     /// One for all empty tabs.
     private lazy var newTabPage: NSView = profile.id == nil ? PrivatePage() : HomePage(browser: self)
     var home: HomePage? { newTabPage as? HomePage }
