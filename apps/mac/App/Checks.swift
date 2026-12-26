@@ -32,7 +32,9 @@ final class Checks {
             case "--check-typing": await checks.typing()
             case "--check-address": await checks.address()
             case "--check-edges": await checks.edges()
-            case "--check-layout": await checks.layout()
+            case "--check-layout": await checks.layout { await checks.squarePage($0); await checks.tabsInToolbar($0) }
+            case "--check-hidden": await checks.layout { await checks.hiddenBars($0) }
+            case "--check-screen": await checks.layout { await checks.fullScreen($0) }
             case "--check-choices": await checks.choices()
             case "--check-report": await checks.report()
             case "--check-sync": await checks.sync()
