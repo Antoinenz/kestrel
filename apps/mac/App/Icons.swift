@@ -36,6 +36,106 @@ final class Icons {
     }
     private var fetched: Set<String> = []
 
+    // MARK: Sites that were never opened here
+
+    /// When each was asked last. One that could not be reached is asked again after a while.
+    private var tried: [String: ContinuousClock.Instant] = [:]
+    private var waiting: [(site: URL, then: () -> Void)] = [], running = 0
+    private nonisolated static let atOnce = 3, patience = Duration.seconds(600), memory: TimeInterval = 14 * 86400
+
+    /// Fetches those that are not there yet, a few at a time, from the sites themselves and without cookies. Returns at once.
+    func fetch(_ sites: [URL], _ then: @escaping () -> Void) {
+        // Private windows ask nobody.
+        guard folder != nil else { return }
+        for site in sites {
+            guard ["http", "https"].contains(site.scheme), let host = site.host(), known[host] == nil, !fetched.contains(host),
+                  tried[host].map({ .now - $0 > Self.patience }) ?? true else { continue }
+            #if DEBUG
+            // The checks have made-up histories, and leave real sites alone.
+            if Session.isCheck, host != "127.0.0.1" { continue }
+            #endif
+            tried[host] = .now
+            waiting.append((site, then))
+        }
+        fetchNext()
+    }
+    private func fetchNext() {
+        while running < Self.atOnce, !waiting.isEmpty {
+            let (site, then) = waiting.removeFirst()
+            guard let host = site.host(), let file = file(host) else { continue }
+            running += 1
+            let web = OpenProfile.web
+            Task(priority: .utility) { [weak self] in
+                let small = await Self.fetch(site, host, to: file, with: web)
+                guard let self else { return }
+                running -= 1
+                // Its page may have been opened meanwhile, and knows better.
+                if known[host] == nil, let image = small.flatMap(NSImage.init(data:)) {
+                    image.size = NSSize(width: 16, height: 16)
+                    known[host] = image
+                    then()
+                }
+                fetchNext()
+            }
+        }
+    }
+
+    /// An empty file stands for a site that has none, so that it is left alone for two weeks.
+    @concurrent private static func fetch(_ site: URL, _ host: String, to file: URL, with web: URLSession) async -> Data? {
+        if let old = try? FileManager.default.attributesOfItem(atPath: file.path), !isThere(file),
+           let date = old[.modificationDate] as? Date, -date.timeIntervalSinceNow < memory { return nil }
+        var hasAnswered = true
+        /// No more than this many bytes of it, and where it was in the end.
+        func get(_ url: URL, _ most: Int) async -> (Data, URL)? {
+            if url.scheme == "data" { return (try? Data(contentsOf: url)).map { ($0, url) } }
+            guard let (bytes, reply) = try? await web.bytes(from: url), let reply = reply as? HTTPURLResponse else { hasAnswered = false; return nil }
+            defer { bytes.task.cancel() }
+            if reply.statusCode >= 500 { hasAnswered = false }
+            guard reply.statusCode == 200 else { return nil }
+            var data = Data()
+            do { for try await byte in bytes { data.append(byte); if data.count >= most { break } } } catch { hasAnswered = false; return nil }
+            return (data, reply.url ?? url)
+        }
+        guard let usual = URL(string: "/favicon.ico", relativeTo: site), let front = URL(string: "/", relativeTo: site) else { return nil }
+        var small = await get(usual, 1 << 20).flatMap { shrink($0.0) }
+        // Then what its page names. Not if that leads elsewhere, such as to a place to sign in, whose icon it would be.
+        if small == nil, let (page, at) = await get(front, 1 << 19), isSame(at.host(), host) {
+            for link in links(in: String(decoding: page, as: UTF8.self)) {
+                guard let url = URL(string: link, relativeTo: at), url.scheme == "data" || isSame(url.host(), host) else { continue }
+                small = await get(url, 1 << 20).flatMap { shrink($0.0) }
+                if small != nil { break }
+            }
+        }
+        guard small != nil || hasAnswered else { return nil }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Not over one that has come meanwhile.
+        if !isThere(file) { try? (small ?? Data()).write(to: file, options: .atomic) }
+        return small
+    }
+    private nonisolated static func isThere(_ file: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0 > 0
+    }
+    /// One of them is the other, or a part of it.
+    private nonisolated static func isSame(_ one: String?, _ other: String) -> Bool {
+        guard let one else { return false }
+        func short(_ host: String) -> String { host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
+        let a = short(one), b = short(other)
+        return a == b || a.hasSuffix("." + b) || b.hasSuffix("." + a)
+    }
+    /// At most three, those for tabs before those for phones.
+    nonisolated static func links(in page: String) -> [String] {
+        let found = page.matches(of: /<link\s[^>]*>/.ignoresCase()).compactMap { link -> (isTab: Bool, link: String)? in
+            func value(_ name: String) -> String? {
+                guard let all = try? Regex<(Substring, Substring?, Substring?, Substring?)>("\\s\(name)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>\"']+))").ignoresCase().firstMatch(in: link.output)?.output else { return nil }
+                return (all.1 ?? all.2 ?? all.3).map(String.init)
+            }
+            guard let kinds = value("rel")?.lowercased().split(separator: " "), let to = value("href"), !to.isEmpty else { return nil }
+            guard kinds.contains("icon") || kinds.contains("apple-touch-icon") else { return nil }
+            return (kinds.contains("icon"), to.replacing("&amp;", with: "&"))
+        }
+        return Array((found.filter(\.isTab) + found.filter { !$0.isTab }).map(\.link).prefix(3))
+    }
+
     private func file(_ host: String) -> URL? { folder.map { Self.file(host, in: $0) } }
     private nonisolated static func file(_ host: String, in folder: URL) -> URL { folder.appending(path: host.replacing("/", with: "_") + ".png") }
 
@@ -45,7 +145,7 @@ final class Icons {
         DispatchQueue.concurrentPerform(iterations: icons.count) { i in
             let icon = icons[i], file = file(icon.host, in: folder)
             let name = Insecure.MD5.hash(data: Data(icon.id.utf8)).map { String(format: "%02X", $0) }.joined()
-            guard !FileManager.default.fileExists(atPath: file.path), let data = try? Data(contentsOf: cache.appending(path: name)), let small = shrink(data) else { return }
+            guard !isThere(file), let data = try? Data(contentsOf: cache.appending(path: name)), let small = shrink(data) else { return }
             try? small.write(to: file, options: .atomic)
         }
     }
