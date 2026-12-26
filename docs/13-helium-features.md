@@ -11,10 +11,10 @@
 | Helium | Kestrel | When |
 | --- | --- | --- |
 | **Classic**: tab strip above the toolbar | The first layout | 1 |
-| **Compact**: tabs inside the toolbar, one row in total | Same | 1, after Classic |
+| **Compact**: tabs inside the toolbar, one row in total | Done 2026-12-27 ("Show Tabs in the Toolbar", [below](#one-row-and-no-bars)) | 1 |
 | **Dynamic**: like Classic, but the tab strip is gone while there is one tab | Same | 1, after Classic |
 | **Vertical**: tabs at the side, left or right, can be collapsed, can open on hover | Done 2026-12-26, on the side where reading starts. Drag its edge to change the width, or make it so narrow that only the icons are left. Not yet: the other side, and opening on hover | 3 |
-| **Frameless mode**: the interface hides and slides in at the edges; toolbar or sidebar can be pinned | Same. Must never delay focusing the address bar | 3 |
+| **Frameless mode**: the interface hides and slides in at the edges; toolbar or sidebar can be pinned | Done 2026-12-27 ("Hide Tabs and Toolbar", ⌥⌘T, [below](#one-row-and-no-bars)), and in full screen (⇧⌃⌘F). Not yet: pinning only one of the bars | 3 |
 | Small, even spacing: 28 pt address bar, 3 pt base padding, with a "Spacious" option of 32 and 4 | Start from these sizes ([measured](#measured-from-the-pictures)) | 1 |
 | Centred address bar, short address (site name only), load progress bar, each optional | Same. The progress bar is done 2026-12-26, as a thin line along the top of the page; not optional yet | 2 |
 | Choose which buttons the toolbar shows | Done: star, extensions, profile, and each extension by itself | 2 |
@@ -111,6 +111,16 @@ The owner's own browser until now, so more comes over than from the others (`saf
 - **Not brought over:** passwords (the owner uses Proton Pass), what sites stored, extensions with their settings, and the history of Safari's other profiles.
 - Importing twice doubles nothing. Bookmarks that an older version brought over without folders move into them.
 
+## One row, and no bars
+
+**Tabs in the toolbar.** `Toolbar` lays out the strip in the gap between the address and what belongs to the browser. The address gets 38 % of that room, at most 350. While it has suggestions it grows over the tabs, up to 640; the tabs do not move for that. Tabs shrink to their icons (36) and scroll after that. If less than 260 is left, buttons go: extensions, then forward if there is nothing to go to, the puzzle piece, the profile. All of them can be reached in a menu.
+
+**Hidden bars.** `RootView` gives the page the whole window and keeps the bars just outside, so the address field can take the keyboard at any time. They come at once with ⌘L and ⌘T, or when the pointer rests for 0.1 s within 3 points of the top edge (or of the side, with the tabs there). They leave 0.35 s after the pointer has, but not while something is typed, a tab is dragged, a menu is open or an extension's popup hangs on them. The window buttons go and come with them: AppKit undoes any attempt to move them, so they are hidden. New windows start the way it was chosen last.
+
+**Full screen.** macOS's own keeps the bars. "Full Screen with Only the Page" does both at once, and brings the bars back afterwards if they were there before. What a page puts in full screen itself is a window of WebKit's, which takes our web view and leaves another view in its place. Nothing may put the web view back into our window until then (`PageView.isAway`), and going to another tab ends it first.
+
+`--check-layout`, `--check-hidden` and `--check-screen` look at all of this, but never fill the screen, so real full screen has to be tried by hand.
+
 ## Measured from the pictures
 
 Every picture on helium.computer was looked at on 2026-12-25 (there are no videos). The window pictures are drawn at 1.383 pixels per point; sizes here are in points.
@@ -127,7 +137,7 @@ Every picture on helium.computer was looked at on 2026-12-25 (there are no video
 
 **The page** is a rounded panel inside the window: 3 from the edges, corners of 8 to 9, a hairline border.
 
-In Kestrel the line can be turned off. The preview of a link lies in the lower corner, so the page's own curve cuts it, and moves to the other side if the link is there. The scrollbar beside the page is macOS's slim one (`scrollbar-width: thin` as a style of the user, which pages can override), and ends where the corners begin to curve: WebKit does that on macOS 27 for a web view that knows its corners (`PageView.cornerConfiguration`). `--check-edges` looks at all of this.
+In Kestrel the line can be turned off. So can the corners (Settings > Appearance > Page): the page then reaches the edges of the window, which cut it where they curve, and the line is only drawn where the page meets the bars. The preview of a link lies in the lower corner, so the page's own curve cuts it, and moves to the other side if the link is there. The scrollbar beside the page is macOS's slim one (`scrollbar-width: thin` as a style of the user, which pages can override), and ends where the corners begin to curve: WebKit does that on macOS 27 for a web view that knows its corners (`PageView.cornerConfiguration`). `--check-edges` looks at all of this.
 
 **Tabs**
 - The current tab is a filled rounded rectangle (corner 8) in the same colour as the address bar. Other tabs have no background, only a hairline 16 high between them.
