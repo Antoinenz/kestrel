@@ -13,6 +13,8 @@ final class Picture {
 
     private init(_ surface: IOSurface, _ thumb: [UInt8]) { (self.surface, self.thumb) = (surface, thumb) }
 
+    /// Taken while the page was still loading, so it may show little of it.
+    var isEarly = false
     var isPacked: Bool { surface == nil }
 
     /// Ready to show. Unpacks on the spot if nobody did it before.
@@ -31,6 +33,36 @@ final class Picture {
         guard surface == nil, let packed else { return }
         let made = await Task.detached { Self.unpack(packed).flatMap(Self.surface) }.value
         surface = surface ?? made
+    }
+
+    /// A small one for the card of the tab, if it was made lately.
+    var knownSmall: CGImage? { Self.smalls.object(forKey: self) }
+    /// Makes it, away from the main thread. The last few are kept.
+    func small(width: Int) async -> CGImage? {
+        if let knownSmall { return knownSmall }
+        let (from, data) = (surface, packed)
+        guard let made = await Task.detached(operation: { from.flatMap { Self.image($0).flatMap { Self.shrink($0, to: width) } } ?? data.flatMap { Self.unpack($0, width: width) } }).value else { return nil }
+        Self.smalls.setObject(made, forKey: self)
+        return made
+    }
+    private static let smalls: NSCache<Picture, CGImage> = {
+        let cache = NSCache<Picture, CGImage>()
+        cache.countLimit = 12
+        return cache
+    }()
+    nonisolated private static func shrink(_ image: CGImage, to width: Int) -> CGImage? {
+        let height = image.height * width / max(1, image.width)
+        guard height > 0, let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        c.interpolationQuality = .medium
+        c.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return c.makeImage()
+    }
+    /// Only as much as is needed, which is several times faster than all of it.
+    nonisolated private static func unpack(_ data: Data, width: Int) -> CGImage? {
+        guard let s = CGImageSourceCreateWithData(data as CFData, nil), let size = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
+              let w = size[kCGImagePropertyPixelWidth] as? Int, let h = size[kCGImagePropertyPixelHeight] as? Int, w > 0 else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: max(width, h * width / w), kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
     nonisolated private static func image(_ s: IOSurface) -> CGImage? {

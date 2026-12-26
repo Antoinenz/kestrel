@@ -11,10 +11,14 @@ final class TabCard: NSView {
     /// Before it shows, while it does, and before it goes.
     private var timer: Timer?
     private var isLeaving = false
-    /// When the tab's process had used how much of the processor.
-    private var last: (at: Double, used: Double, process: pid_t)?
+    let meter = Meter()
+    /// How the page looks, below the words.
+    let view = NSView()
+    /// `coming` keeps the place free, so that nothing jumps when the picture is there.
+    private enum Preview { case none, coming, here, failed }
+    private var preview = Preview.none
     static let size: CGFloat = 280, patience = 0.45
-    private static let edge: CGFloat = 10
+    private static let edge: CGFloat = 10, rim: CGFloat = 5
 
     init() {
         super.init(frame: .zero)
@@ -36,6 +40,13 @@ final class TabCard: NSView {
         facts.lineBreakMode = .byTruncatingTail
         for label in [address, facts] { (label.font, label.textColor) = (.systemFont(ofSize: 11), .secondaryLabelColor) }
         for label in [title, address, facts] { addSubview(label) }
+        view.wantsLayer = true
+        view.layer?.cornerRadius = Look.corner - Self.rim / 2
+        view.layer?.masksToBounds = true
+        view.layer?.contentsGravity = .resizeAspectFill
+        view.setAccessibilityElement(false)
+        addSubview(view)
+        meter.tabs = { [weak self] in (self?.window?.delegate as? BrowserWindow)?.tabs ?? [] }
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -45,6 +56,16 @@ final class TabCard: NSView {
         // At the top it lies over the address field, which has the same colour.
         layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
     }
+    /// The pointer only counts in the window that is in use.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+            if let window { NotificationCenter.default.addObserver(self, selector: #selector(windowTurned), name: name, object: window) }
+        }
+        windowTurned()
+    }
+    @objc private func windowTurned() { meter.isRunning = window?.isKeyWindow == true }
     /// Never in the way of a click.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -60,14 +81,18 @@ final class TabCard: NSView {
             return
         }
         timer?.invalidate()
-        (self.tab, self.item, self.isBeside, last, isLeaving) = (tab, item, isBeside, nil, false)
-        _ = load(tab)
+        let isOther = tab !== self.tab
+        (self.tab, self.item, self.isBeside, isLeaving) = (tab, item, isBeside, false)
+        if isOther { clear() }
+        // While the user still waits for the card. A page only has to paint once the pointer rests.
+        look(at: tab, mayTake: false)
         // From one tab to the next there is no more waiting.
         if isHidden { timer = .scheduledTimer(withTimeInterval: Self.patience, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.appear() } } } else { appear() }
     }
     func hide() {
         timer?.invalidate()
-        (timer, tab, last, isLeaving) = (nil, nil, nil, false)
+        (timer, tab, isLeaving) = (nil, nil, false)
+        clear()
         isHidden = true
     }
 
@@ -80,8 +105,45 @@ final class TabCard: NSView {
         timer?.tolerance = 0.2
     }
 
+    /// Brings up the picture that was taken when the user left the tab, or takes one of a page that nobody has seen yet.
+    /// Never wakes a page, and nobody waits for it. The page in front needs none.
+    private func look(at tab: Tab, mayTake: Bool = true) {
+        guard preview == .none, tab.url != nil, tab.trouble == nil, tab !== tab.owner?.selected else { return }
+        let width = Int(Self.size - Self.rim * 2)
+        let canTake = tab.webView != nil && tab.isReady && !tab.isLoading
+        let make: () async -> CGImage?
+        if let picture = tab.picture, !picture.isEarly || !canTake {
+            if let small = picture.knownSmall { return show(small) }
+            make = { await picture.small(width: width * 2) }
+        } else {
+            guard mayTake, canTake, let owner = tab.owner else { return }
+            make = { await owner.look(at: tab, width: width) }
+        }
+        preview = .coming
+        Task { [weak self, weak tab] in
+            let made = await make()
+            guard let self, let tab, tab === self.tab, preview == .coming else { return }
+            if let made { show(made) } else { preview = .failed }
+            guard !isHidden else { return }
+            update()
+            if made != nil, Motion.amount != .none { view.layer?.fade(from: 0) }
+        }
+    }
+    private func clear() {
+        preview = .none
+        view.layer?.contents = nil
+    }
+    private func show(_ image: CGImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        preview = .here
+        view.layer?.contents = image
+        CATransaction.commit()
+    }
+
     private func update() {
         guard let tab, let item, let superview, item.window != nil else { return hide() }
+        look(at: tab)
         (title.stringValue, address.stringValue) = (tab.title, tab.url.map { Omnibox.short($0.absoluteString) } ?? "")
         facts.stringValue = describe(tab)
         // Below the tab, or beside it when the tabs are at the side.
@@ -96,6 +158,17 @@ final class TabCard: NSView {
             y += height + 3
         }
         y += Self.edge - 4
+        view.isHidden = preview == .none || preview == .failed
+        if !view.isHidden {
+            // As the page is in the window, or its upper part if that is tall.
+            let inner = width - Self.rim * 2, page = tab.owner?.area.bounds.size ?? .zero, height = (inner * min(0.65, page.height / max(1, page.width))).rounded()
+            view.frame = NSRect(x: Self.rim, y: y, width: inner, height: height)
+            if let image = view.layer?.contents, CFGetTypeID(image as CFTypeRef) == CGImage.typeID {
+                let image = image as! CGImage, shown = height / inner * CGFloat(image.width) / CGFloat(max(1, image.height))
+                view.layer?.contentsRect = CGRect(x: 0, y: 0, width: 1, height: min(1, shown))
+            }
+            y += height + Self.rim
+        }
         let x = isBeside ? isMirrored ? at.minX - 6 - width : at.maxX + 6 : isMirrored ? at.maxX - width : at.minX
         let top = isBeside ? at.minY : at.maxY + 4
         frame = NSRect(x: min(max(x, Look.gap), room.maxX - width - Look.gap).rounded(), y: max(Look.gap, min(top, room.maxY - y - Look.gap)).rounded(), width: width, height: y)
@@ -117,14 +190,7 @@ final class TabCard: NSView {
             let memory = (Int64(megabytes) * 1_048_576).formatted(.byteCount(style: .memory))
             facts.append(tab.sharesProcess ? String(localized: "\(memory) with others of this site") : memory)
         }
-        if let load = load(tab) { facts.append(String(localized: "\(load.formatted(.percent.precision(.fractionLength(0)))) CPU")) }
+        if let load = meter.load(tab) { facts.append(String(localized: "\(load.formatted(.percent.precision(.fractionLength(0)))) CPU")) }
         return facts.joined(separator: " · ")
-    }
-    /// How much of one processor core the page kept busy since the last time, or nothing the first time.
-    private func load(_ tab: Tab) -> Double? {
-        let now = (at: CACurrentMediaTime(), used: tab.processorTime, process: tab.process)
-        defer { last = now }
-        guard let last, now.process > 0, last.process == now.process, now.at - last.at > 0.2 else { return nil }
-        return max(0, (now.used - last.used) / (now.at - last.at))
     }
 }

@@ -296,7 +296,8 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             // A page that hangs never answers.
             await within(.seconds(2)) {
                 await tab.note()
-                if tab.isReady, let image = await Picture.take(of: view), let picture = await Picture.prepare(image) { tab.picture = picture }
+                let isEarly = tab.isLoading
+                if tab.isReady, let image = await Picture.take(of: view), let picture = await Picture.prepare(image) { (picture.isEarly, tab.picture) = (isEarly, picture) }
             }
             // It may be in another window by now.
             guard tab !== selected, tab.owner === self else { return }
@@ -320,6 +321,21 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         tab.wake(isAhead: true)
         if let view = tab.webView { area.hideBehind(view) }
         strip.reload()
+    }
+
+    /// How a loaded page looks that is not in the window. It has no size and paints nothing until it is, so it goes behind the
+    /// current page for a moment.
+    func look(at tab: Tab, width: Int) async -> CGImage? {
+        guard let view = tab.webView, tab !== selected else { return nil }
+        let isGuest = view.superview == nil
+        if isGuest { area.hideBehind(view) }
+        var image: CGImage?
+        await within(.seconds(1)) {
+            _ = try? await view.callAsyncJavaScript(Place.twoFrames, contentWorld: .defaultClient)
+            image = await Picture.take(of: view, width: width)
+        }
+        if isGuest, tab !== selected, tab.owner === self, leaving[tab.id] == nil { view.removeFromSuperview() }
+        return image
     }
 
     func sleep(_ list: [Tab]) async {
