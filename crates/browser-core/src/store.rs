@@ -86,6 +86,16 @@ const STEPS: &[&str] = &[
     ) WITHOUT ROWID;
     CREATE TABLE note (name TEXT PRIMARY KEY, text TEXT NOT NULL) WITHOUT ROWID;
 ",
+    "
+    CREATE TABLE site_choice (
+        profile INTEGER NOT NULL,
+        site TEXT NOT NULL,
+        name TEXT NOT NULL,
+        value TEXT NOT NULL,
+        changed INTEGER NOT NULL,
+        PRIMARY KEY (profile, site, name)
+    ) WITHOUT ROWID;
+",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +118,15 @@ pub struct Bookmark {
     pub added: i64,
     /// The names of the folders it is in, one per line, the outermost first. Empty if it is in none.
     pub folder: String,
+}
+
+/// Something the user has chosen for one site, such as its zoom or whether it may use the camera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteChoice {
+    /// Its host, with the port if the address has one.
+    pub site: String,
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,7 +253,7 @@ impl Store {
     pub fn remove_profile(&mut self, id: i64) -> Result<()> {
         let change = self.db.transaction()?;
         change.execute("UPDATE profile SET removed = 1 WHERE id = ?", [id])?;
-        for table in ["page", "hidden_site", "bookmark", "window"] {
+        for table in ["page", "hidden_site", "site_choice", "bookmark", "window"] {
             change.execute(&format!("DELETE FROM {table} WHERE profile = ?"), [id])?;
         }
         change.commit()
@@ -330,6 +349,36 @@ impl Store {
              AND (instr(url, '://' || host || '/') OR instr(url, '://www.' || host || '/')))",
             [profile],
         )?;
+        Ok(())
+    }
+
+    // MARK: Choices for sites
+
+    pub fn site_choices(&self, profile: i64) -> Result<Vec<SiteChoice>> {
+        let mut query = self.db.prepare("SELECT site, name, value FROM site_choice WHERE profile = ?")?;
+        let choices =
+            query.query_map([profile], |r| Ok(SiteChoice { site: r.get(0)?, name: r.get(1)?, value: r.get(2)? }))?;
+        choices.collect()
+    }
+
+    /// Without a value the site is like all others again.
+    pub fn choose(&self, profile: i64, site: &str, name: &str, value: Option<&str>, now: i64) -> Result<()> {
+        match value {
+            Some(value) => self.db.execute(
+                "INSERT OR REPLACE INTO site_choice (profile, site, name, value, changed) VALUES (?, ?, ?, ?, ?)",
+                params![profile, site, name, value, now],
+            )?,
+            None => self.db.execute(
+                "DELETE FROM site_choice WHERE profile = ? AND site = ? AND name = ?",
+                params![profile, site, name],
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Those that were made at this time or later.
+    pub fn forget_choices(&self, profile: i64, start: i64) -> Result<()> {
+        self.db.execute("DELETE FROM site_choice WHERE profile = ? AND changed >= ?", [profile, start])?;
         Ok(())
     }
 
@@ -616,6 +665,7 @@ mod tests {
                 .save_bookmark(id, &Bookmark { url: "b".into(), title: String::new(), added: 1, folder: String::new() })
                 .unwrap();
             store.hide_site(id, "a.nz").unwrap();
+            store.choose(id, "a.nz", "zoom", Some("1.5"), 1).unwrap();
             store.save_window(&SavedWindow { profile: id, ..window(id, &[id]) }).unwrap();
         }
         store.remove_profile(work.id).unwrap();
@@ -626,6 +676,7 @@ mod tests {
         assert_eq!((store.pages(1).unwrap().len(), store.pages(2).unwrap().len()), (1, 0));
         assert_eq!((store.bookmarks(1).unwrap().len(), store.bookmarks(2).unwrap().len()), (1, 0));
         assert_eq!((store.hidden_sites(1).unwrap().len(), store.hidden_sites(2).unwrap().len()), (1, 0));
+        assert_eq!((store.site_choices(1).unwrap().len(), store.site_choices(2).unwrap().len()), (1, 0));
         assert_eq!(store.windows().unwrap().iter().map(|w| w.profile).collect::<Vec<_>>(), [1]);
         store.visit(2, "https://late.nz/", "", 1).unwrap();
         store.forget_profile(work.id).unwrap();
@@ -682,6 +733,27 @@ mod tests {
         store.forget_pages(1, 0, i64::MAX).unwrap();
         assert!(store.hidden_sites(1).unwrap().is_empty());
         assert_eq!(store.hidden_sites(2).unwrap().len(), 1, "another profile's stay");
+    }
+
+    #[test]
+    fn choices_for_a_site_last_until_they_are_taken_back() {
+        let store = Store::in_memory().unwrap();
+        store.choose(1, "a.nz", "camera", Some("allow"), 10).unwrap();
+        store.choose(1, "a.nz", "camera", Some("block"), 20).unwrap();
+        store.choose(1, "a.nz:8080", "zoom", Some("1.5"), 30).unwrap();
+        store.choose(2, "a.nz", "camera", Some("allow"), 40).unwrap();
+        let choice = |site: &str, name: &str, value: &str| SiteChoice {
+            site: site.into(),
+            name: name.into(),
+            value: value.into(),
+        };
+        let (camera, zoom) = (choice("a.nz", "camera", "block"), choice("a.nz:8080", "zoom", "1.5"));
+        assert_eq!(store.site_choices(1).unwrap(), [camera.clone(), zoom]);
+        store.forget_choices(1, 30).unwrap();
+        assert_eq!(store.site_choices(1).unwrap(), [camera]);
+        store.choose(1, "a.nz", "camera", None, 50).unwrap();
+        assert!(store.site_choices(1).unwrap().is_empty());
+        assert_eq!(store.site_choices(2).unwrap().len(), 1, "another profile's stay");
     }
 
     #[test]
@@ -766,7 +838,7 @@ mod tests {
             assert_eq!(store.profiles().unwrap(), [personal], "from version {version}");
             assert_eq!(store.pages(1).unwrap().len(), 1);
             assert_eq!(store.bookmarks(1).unwrap(), []);
-            assert!(store.hidden_sites(1).unwrap().is_empty());
+            assert!(store.hidden_sites(1).unwrap().is_empty() && store.site_choices(1).unwrap().is_empty());
         }
     }
 
