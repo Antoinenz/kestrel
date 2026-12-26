@@ -227,6 +227,93 @@ extension Checks {
         await until("a window closes without its buttons in sight") { !session.windows.contains { $0 === other } }
     }
 
+    /// Clicks are handed to the views as AppKit would, and nothing moves the real window or pointer.
+    func dragging(_ window: BrowserWindow) async {
+        let root = window.root!, frame = root.superview!, strip = window.strip, see = Seen(window: window)
+        window.omnibox.isOffline = true
+        for path in ["other", "article", "app"] { window.open(URLRequest(url: site.appending(path: path)), from: nil, select: false) }
+        await until("more pages load") { window.tabs.allSatisfy { !$0.isLoading } }
+        window.pin(window.tabs[0], true)
+        window.pin(window.tabs[1], true)
+        /// Of what lies there, in the coordinates of the root view.
+        func press(_ x: CGFloat, _ y: CGFloat) -> (hit: NSView?, event: NSEvent) {
+            let at = NSPoint(x: root.isMirrored ? root.bounds.width - x : x, y: y)
+            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: root.convert(at, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            return (frame.hitTest(frame.convert(at, from: root)), event)
+        }
+        /// Whether a press there moves the window.
+        func moves(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            let (hit, event) = press(x, y), before = WindowMove.count
+            hit?.mouseDown(with: event)
+            strip.release()
+            return WindowMove.count > before
+        }
+        /// What macOS takes for its map: where a view says that the window must not be moved by it.
+        func refuses(_ view: NSView) -> Bool {
+            let name = NSSelectorFromString("_opaqueRectForWindowMoveWhenInTitlebar")
+            guard !view.mouseDownCanMoveWindow else { return false }
+            // Without it, macOS has changed how it does this, and somebody should look again.
+            guard view.responds(to: name) else { return false }
+            typealias Ask = @convention(c) (NSView, Selector) -> NSRect
+            return unsafeBitCast(view.method(for: name), to: Ask.self)(view, name).contains(view.bounds)
+        }
+        for (name, values) in [("top", [:]), ("toolbar", ["tabsInToolbar": true]), ("side", ["tabsInToolbar": false, "tabsAtSide": true])] as [(String, [String: Any])] {
+            set(values, window)
+            for crowd in [0, 30] {
+                for _ in 0..<crowd { window.newTab(nil) }
+                window.select(window.tabs[2])
+                root.layoutSubtreeIfNeeded()
+                let what = "\(name), \(window.tabs.count) tabs"
+                expect([root, strip, strip.superview!, window.omnibox.field.superview!.superview!].allSatisfy(refuses), "\(what): macOS is told not to move the window by the bars")
+                var wrong: [String] = [], seen = 0
+                for (tab, at) in zip(window.tabs, tabs(window)) {
+                    let clip = place(strip, window).intersection(at)
+                    guard see.item(tab).isInView, clip.width > 8, !clip.isNull else { continue }
+                    seen += 1
+                    // Not on the close button or speaker, which wait for the real mouse.
+                    for (x, y) in [(clip.minX + 1, clip.midY), (clip.minX + 4, clip.minY + 1), (clip.minX + 4, clip.maxY - 1), (clip.minX + 4, clip.minY - 2)] where moves(x, y) { wrong.append("\(tab.title) \(x) \(y)") }
+                    root.layoutSubtreeIfNeeded()
+                }
+                expect(wrong.isEmpty && seen > 2, "\(what): none of the \(seen) tabs in sight moves the window \(wrong)")
+                window.select(window.tabs[2])
+                root.layoutSubtreeIfNeeded()
+                let gap = tabs(window)[2]
+                expect(name == "side" ? !moves(gap.midX, gap.maxY + 1) : !moves(gap.maxX + 1, gap.midY), "\(what): nor the gap after one")
+            }
+            window.close(Array(window.tabs[4...]), keeping: window.tabs[2])
+            root.layoutSubtreeIfNeeded()
+
+            // A drag that a tab began goes to that tab, even if it is at another place by then.
+            let tab = window.tabs[2], at = tabs(window)[2], (hit, down) = press(at.minX + 5, at.midY), before = WindowMove.count
+            hit?.mouseDown(with: down)
+            let to = press(name == "side" ? at.minX + 5 : at.maxX + 60, name == "side" ? at.maxY + 25 : at.midY).event
+            hit?.mouseDragged(with: to)
+            root.layoutSubtreeIfNeeded()
+            hit?.mouseUp(with: to)
+            root.layoutSubtreeIfNeeded()
+            expect(window.tabs[3] === tab && WindowMove.count == before, "\(name): dragging a tab moves it and nothing else")
+
+            // Buttons, also those that are grey, and the address
+            let bar = window.omnibox.field.superview!.superview!, grey = bar.subviews.compactMap { $0 as? IconButton }.filter { !$0.isEnabled && !$0.isHidden && $0.frame.width > 0 }
+            for button in grey { let at = place(button, window); expect(!moves(at.midX, at.midY), "\(name): a grey button does not move the window") }
+            expect(!grey.isEmpty, "\(name): there are some")
+            let controls = Seen.views(bar).filter { $0 is NSButton || $0 is AddressBox }
+            expect(controls.allSatisfy { !$0.mouseDownCanMoveWindow }, "\(name): no control does")
+
+            // What is empty still does.
+            let end = tabs(window).last!, free = name == "side" ? NSPoint(x: end.midX, y: end.maxY + 200) : NSPoint(x: end.maxX + 38, y: end.midY)
+            expect(moves(free.x, free.y), "\(name): the empty place after the tabs moves it \(press(free.x, free.y).hit.map { "\($0)" } ?? "nothing")")
+            expect(moves(78, 15), "\(name): and so does the one beside the window buttons")
+            expect(!moves(600, 500), "\(name): but not the page")
+        }
+        set(["tabsAtSide": false], window)
+        window.toggleBars(nil)
+        root.showBars()
+        root.layoutSubtreeIfNeeded()
+        let at = tabs(window)[2]
+        expect(!moves(at.minX + 5, 10) && moves(700, 10) && !moves(600, 500), "the same over the page, while the bars are hidden")
+    }
+
     func fullScreen(_ window: BrowserWindow) async {
         let root = window.root!, area = window.area
         let note = Notification(name: NSWindow.willEnterFullScreenNotification)
