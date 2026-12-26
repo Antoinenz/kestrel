@@ -102,7 +102,9 @@ final class SuggestionList: NSView {
     private func picture(_ row: Row) -> NSImage? {
         switch row.kind {
         case .search, .bang: Look.symbol("magnifyingglass", "", size: 12)
-        case .go, .site, .tab, .page: icon(URL(string: row.url)) ?? Look.symbol("globe", "", size: 12)
+        // What was kept or seen says which of the two it is. The address is written underneath.
+        case .page: row.isBookmark ? Look.symbol("bookmark", String(localized: "Bookmark"), size: 12) : Look.symbol("clock.arrow.circlepath", String(localized: "History"), size: 12)
+        case .go, .site, .tab: icon(URL(string: row.url)) ?? Look.symbol("globe", "", size: 12)
         }
     }
     private func mark() { for (i, view) in views.enumerated() { (view.isChosen, view.isPointedAt) = (i == choice, i == pointed) } }
