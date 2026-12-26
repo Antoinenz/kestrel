@@ -43,6 +43,7 @@ final class Checks {
             case "--check-buttons": await checks.buttonMenus()
             case "--check-tabs": await checks.tabMenus()
             case "--check-sound": await checks.sound()
+            case "--check-session": await checks.sessions()
             case "--check-kept": await checks.keptExtensions()
             case "--check-pictures": await checks.picturesForReadme()
             default: await checks.run()
@@ -2785,6 +2786,85 @@ final class Checks {
     /// Sound that nobody hears, at a ten-thousandth of the volume.
     private static let hum = "const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.0001; o.connect(g).connect(c.destination); o.start(); c.resume(); window.c = c"
 
+    private func sessions() async {
+        AppDelegate.shared!.useForChecks(session)
+        var window = session.newWindow()
+        await load("player", "Player", in: window)
+        let player = window.selected!
+        func isPlaying() async -> Bool { await js(player, "return !a.paused && a.currentTime > 0") as? Bool == true }
+        await until("a page can start playing by itself") { await isPlaying() }
+        window.newTab(nil)
+        await load("other", "Other", in: window)
+        await window.sleep([player])
+        expect(player.isAsleep, "its tab is put to sleep")
+        window.prepare(player)
+        await until("pointing at it wakes it behind the page") { player.isReady }
+        try? await Task.sleep(for: .seconds(1))
+        let waiting = await js(player, "return a.paused + ' ' + a.currentTime") as? String
+        expect(waiting?.hasPrefix("true 0") == true, "but nothing plays there, paused and at: \(waiting ?? "-")")
+        window.select(player)
+        await until("it plays once the user goes to it") { await isPlaying() }
+
+        // Pinned tabs
+        let other = site.appending(path: "other"), article = site.appending(path: "article"), app = site.appending(path: "app")
+        window.pin(window.tabs.first { $0.url == other }!, true)
+        window.close(player)
+        window.newTab(nil)
+        await load("article", "Article", in: window)
+        window.window.close()
+        expect(session.windows.isEmpty, "the window is closed")
+        func shape(_ window: BrowserWindow) -> [String] { window.tabs.map { ($0.isPinned ? "pinned " : "") + ($0.url?.lastPathComponent ?? "empty") } }
+        window = session.newWindow()
+        expect(shape(window) == ["pinned other", "empty"] && window.tabs[0].isAsleep && window.selected === window.tabs[1], "its pinned tab comes back with the next window \(shape(window))")
+
+        // What was open last
+        expect(session.canRestoreLastSession, "what was in it can be asked for")
+        session.restoreLastSession()
+        expect(session.windows.count == 1 && shape(session.windows[0]) == ["pinned other", "article"], "and comes back, with the empty window gone \(session.windows.map(shape))")
+        window = session.windows[0]
+        expect(!session.canRestoreLastSession, "then there is nothing left to restore")
+
+        // A second window with pinned tabs hands them on.
+        let second = session.newWindow()
+        second.go(to: app)
+        second.pin(second.selected!, true)
+        second.window.close()
+        expect(shape(window) == ["pinned other", "pinned app", "article"], "the pinned tab of a second window moves to the first \(shape(window))")
+
+        // Quitting and starting again, with and without the tabs of the last time
+        func restart() async {
+            await session.finish()
+            for open in session.windows { open.window.close() }
+            session = try! Session(folder: folder)
+            AppDelegate.shared!.useForChecks(session)
+        }
+        await restart()
+        expect(session.restore() && session.windows.map(shape) == [["pinned other", "pinned app", "article"]], "everything is there after starting again \(session.windows.map(shape))")
+        await restart()
+        session.forgetWindows()
+        window = session.newWindow()
+        expect(shape(window) == ["pinned other", "pinned app", "empty"], "without the old tabs, the pinned ones stay \(shape(window))")
+        expect(session.canRestoreLastSession, "and the rest can be asked for")
+        session.restoreLastSession()
+        expect(session.windows.map(shape) == [["pinned other", "pinned app", "article"]], "it comes back whole \(session.windows.map(shape))")
+
+        // A crash loses nothing either, and neither does closing everything before quitting.
+        window = session.windows[0]
+        window.close(window.tabs.first { $0.url == article }!)
+        window.window.close()
+        await restart()
+        expect(!session.restore(), "after closing the last window there is nothing to restore by itself")
+        window = session.newWindow()
+        expect(shape(window) == ["pinned other", "pinned app", "empty"], "the pinned tabs are still there \(shape(window))")
+        window.close(window.tabs[0])
+        window.close(window.tabs[0])
+        await restart()
+        _ = session.restore()
+        if session.windows.isEmpty { session.newWindow() }
+        expect(session.windows.map(shape) == [["empty"]], "a pinned tab that was closed stays closed \(session.windows.map(shape))")
+        print(failures == 0 ? "All fine" : "\(failures) wrong")
+    }
+
     private func sound() async {
         defer { try? FileManager.default.removeItem(at: folder); BrowserWindow.clipboard.releaseGlobally() }
         let (window, _) = windowForClicks()
@@ -2931,6 +3011,8 @@ private enum TestSite {
     }
     static let pages = [
         "/article": "<title>Article</title>\(look)<a id=blank target=_blank href=/other>Other</a> <a id=file href=/notes>Notes</a><textarea></textarea>\(blocks(60))",
+        // Half a second of silence, over and over.
+        "/player": "<title>Player</title><audio id=a loop muted></audio><script>const n=4000,d=new DataView(new ArrayBuffer(44+n*2)),w=(o,s)=>[...s].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');d.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*2,true);a.src=URL.createObjectURL(new Blob([d],{type:'audio/wav'}));a.play().catch(()=>{})</script>",
         "/other": "<title>Other</title><style>body{margin:0;background:#0a7a4a;color:#fff;font:40px system-ui;padding:40px}</style>Another page",
         "/app": "<title>App</title>\(look)<div id=s></div><script>setTimeout(()=>s.innerHTML='Ready',100)</script>",
         "/notes": "Some notes",
