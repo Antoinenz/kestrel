@@ -279,6 +279,11 @@ impl TabList {
         self.tabs().reopen_one(id)
     }
 
+    /// A closed tab that is not to come back.
+    pub fn forget_closed(&self, id: u64) {
+        self.tabs().forget_closed(id);
+    }
+
     pub fn move_to(&self, id: u64, to: u32) {
         self.tabs().move_to(id, to as usize);
     }

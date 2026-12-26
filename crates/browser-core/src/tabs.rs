@@ -125,6 +125,11 @@ impl Tabs {
         true
     }
 
+    /// One of the closed tabs is not to come back.
+    pub fn forget_closed(&mut self, id: u64) {
+        self.closed.retain(|c| c.tab.id != id);
+    }
+
     /// Moves a tab to a place in the list. Pinned and other tabs do not mix.
     pub fn move_to(&mut self, id: u64, to: usize) {
         let Some(from) = self.index(id) else { return };
@@ -307,6 +312,10 @@ mod tests {
         assert!(t.reopen_one(2) && !t.reopen_one(2) && !t.reopen_one(4));
         check(&t, &[1, 2, 4], 2);
         assert_eq!((t.reopen(), t.reopen()), (Some(3), None));
+        t.close(1);
+        t.close(3);
+        t.forget_closed(3);
+        assert_eq!((t.reopen(), t.reopen()), (Some(1), None));
     }
 
     #[test]
