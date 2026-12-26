@@ -15,7 +15,10 @@ extension BrowserWindow {
         let cookies = NSButton(checkboxWithTitle: String(localized: "Cookies and other site data"), target: nil, action: nil)
         let files = NSButton(checkboxWithTitle: String(localized: "Saved copies of pictures and files"), target: nil, action: nil)
         for box in [history, cookies, files] { box.state = .on }
-        let stack = NSStackView(views: [span, history, cookies, files])
+        // These are settings rather than traces, so only for who asks.
+        let choices = NSButton(checkboxWithTitle: String(localized: "Permissions, zoom and sound of sites"), target: nil, action: nil)
+        choices.state = .off
+        let stack = NSStackView(views: [span, history, cookies, files, choices])
         (stack.orientation, stack.alignment, stack.spacing) = (.vertical, .leading, 8)
         stack.setFrameSize(stack.fittingSize)
 
@@ -30,6 +33,7 @@ extension BrowserWindow {
             guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
             let since = Date.now.addingTimeInterval(-min(spans[max(0, span.indexOfSelectedItem)].1, 4e9))
             await profile.delete(since: since, history: history.state == .on, sites: cookies.state == .on, files: files.state == .on)
+            if choices.state == .on { forgetChoices(since: since) }
             session.historyChanged()
         }
     }
