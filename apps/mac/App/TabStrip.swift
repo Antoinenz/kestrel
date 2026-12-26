@@ -312,6 +312,7 @@ final class TabStrip: NSView {
 
     /// The tab that follows the pointer, and where it is.
     private var drag: (tab: Tab, at: NSPoint)?
+    var isDragging: Bool { drag != nil }
     private var held: (tab: Tab, start: NSPoint, grip: NSPoint)?
 
     private func position(_ event: NSEvent) -> NSPoint {

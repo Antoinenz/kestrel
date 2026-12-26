@@ -13,7 +13,7 @@ extension BrowserWindow {
         menu.items += windowItems + [.separator()] + libraryItems + [Command.deleteData.item(for: self), .separator()]
         let zoom = NSMenuItem()
         zoom.view = ZoomRow(browser: self)
-        menu.items += [zoom, .separator(), Command.print.item(for: self), Command.find.item(for: self),
+        menu.items += [zoom, Command.hideBars.item(for: self), Command.onlyPage.item(for: self), .separator(), Command.print.item(for: self), Command.find.item(for: self),
                        .holder(String(localized: "Save and Share"), "square.and.arrow.up", NSMenu([Command.save.item(for: self), Command.copyLink.item(for: self)] + shareItem + [.separator()] + Command.shots.map { $0.item(for: self) })),
                        .holder(String(localized: "More Tools"), "wrench.and.screwdriver", NSMenu([
                            Command.duplicateTab.item(for: self), Command.pinTab.item(for: self), .separator(),

@@ -9,11 +9,11 @@ extension NSView {
 }
 
 /// Tabs, then toolbar, then page. With the tabs at the side the toolbar comes first, or it holds them itself. The find bar, the suggestions and what
-/// is said about a tab lie over the page.
+/// is said about a tab lie over the page, and so do all the bars while they are hidden and somebody needs them.
 final class RootView: NSView {
     private let edge = SideEdge()
     /// How wide the tabs are at the side, or nothing when they are at the top.
-    var side: CGFloat? { didSet { needsLayout = true } }
+    var side: CGFloat? { didSet { needsLayout = true; if (side == nil) != (oldValue == nil) { updateTrackingAreas() } } }
     /// The toolbar has the tabs in it, and lays them out.
     var isCompact = false { didSet { needsLayout = true } }
     /// The page has no corners of its own and reaches the edges of the window.
@@ -25,7 +25,7 @@ final class RootView: NSView {
         (self.strip, self.bar, self.content, self.find, self.list) = (strip, bar, content, find, list)
         super.init(frame: .zero)
         wantsLayer = true
-        for view in [content, find, strip, edge, list, bar, card] { addSubview(view) }
+        for view in [content, find, column, shelf, strip, edge, list, bar, card] { addSubview(view) }
         edge.onDrag = { [weak self] x in
             guard let self else { return }
             let width = (isMirrored ? bounds.width - x : x) - Look.gap
@@ -46,32 +46,167 @@ final class RootView: NSView {
         super.layout()
         let (row, gap, width) = (Look.row, Look.gap, bounds.width - Look.gap * 2)
         // Around the page.
-        let rim = isSquare ? 0 : gap
-        edge.isHidden = side == nil
-        (content.isSquare, content.hasNeighbour) = (isSquare, side != nil)
-        let top: CGFloat, buttons: CGFloat = isFullScreen ? 0 : 80
-        if let side {
-            top = gap + row + gap
-            // Always some room for the page.
-            let side = min(side, max(TabStrip.narrow, width - 320)), height = bounds.height - top - gap
-            lay(bar, gap + buttons, gap, width - buttons, row)
-            lay(strip, gap, top, side, height)
-            lay(content, gap + side + gap, top, bounds.width - side - gap * 2 - rim, bounds.height - top - rim)
-            lay(edge, gap + side - 1, top, gap + 2, height)
+        let rim = isSquare ? 0 : gap, buttons: CGFloat = isFullScreen ? 0 : 80
+        // Bars that are hidden wait just outside, where they can still get the keyboard.
+        let up = isAway ? -(header + Self.shade) : 0
+        edge.isHidden = side == nil || isAway
+        (content.isSquare, content.isWhole, content.hasNeighbour) = (isSquare || hidesBars, hidesBars, side != nil && !hidesBars)
+        if hidesBars { content.frame = bounds }
+        if side != nil {
+            let side = sideWidth, height = bounds.height - header - gap, aside = isAway ? -(gap + side + gap + Self.shade) : 0
+            lay(bar, gap + buttons, gap + up, width - buttons, row)
+            lay(strip, gap + aside, header, side, height)
+            if !hidesBars { lay(content, gap + side + gap, header, bounds.width - side - gap * 2 - rim, bounds.height - header - rim) }
+            lay(edge, gap + side - 1, header, gap + 2, height)
+            lay(column, aside, 0, gap + side + gap, bounds.height)
         } else {
-            top = isCompact ? gap + row + gap : Look.header
-            if isCompact { lay(bar, gap + buttons, gap, width - buttons, row) } else {
-                lay(strip, gap, gap, width, row)
-                lay(bar, gap, gap + row + gap, width, row)
+            if isCompact { lay(bar, gap + buttons, gap + up, width - buttons, row) } else {
+                lay(strip, gap, gap + up, width, row)
+                lay(bar, gap, gap + row + gap + up, width, row)
             }
-            lay(content, rim, top, bounds.width - rim * 2, bounds.height - top - rim)
+            if !hidesBars { lay(content, rim, header, bounds.width - rim * 2, bounds.height - header - rim) }
         }
-        lay(find, bounds.width - gap - 14 - FindBar.size.width, top + 10, FindBar.size.width, FindBar.size.height)
-        // Centre the window buttons on the tab row.
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            guard let button = window?.standardWindowButton(kind), let bar = button.superview else { continue }
+        lay(shelf, 0, up, bounds.width, header)
+        (shelf.isHidden, column.isHidden) = (!hidesBars, !hidesBars || side == nil)
+        // The tabs in the toolbar and the suggestions follow it.
+        bar.needsLayout = true
+        lay(find, bounds.width - gap - 14 - FindBar.size.width, (isAway ? 0 : header) + 10, FindBar.size.width, FindBar.size.height)
+        for button in buttonsOfWindow {
+            guard let bar = button.superview else { continue }
+            // In the middle of the first row. In full screen macOS shows them by itself.
             button.setFrameOrigin(NSPoint(x: button.frame.minX, y: bar.bounds.height - gap - row / 2 - button.frame.height / 2))
+            // Not moved away, because AppKit puts them back. A click there belongs to the page once they are gone.
+            button.alphaValue = isAway && !isFullScreen ? 0 : 1
+            button.isHidden = isAway && !isFullScreen && !isFading
         }
+    }
+    private var header: CGFloat { side == nil && !isCompact ? Look.header : Look.gap + Look.row + Look.gap }
+    /// Always some room for the page.
+    private var sideWidth: CGFloat { side.map { min($0, max(TabStrip.narrow, bounds.width - Look.gap * 2 - 320)) } ?? 0 }
+    private var buttonsOfWindow: [NSButton] { [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window?.standardWindowButton($0) } }
+
+    // MARK: Hiding the bars
+
+    /// The page has the whole window. The bars come over it when the pointer goes to the edge or something is typed in them.
+    var hidesBars = false {
+        didSet {
+            guard hidesBars != oldValue else { return }
+            showsBars = false
+            needsLayout = true
+            updateTrackingAreas()
+        }
+    }
+    private(set) var showsBars = false
+    /// The window buttons are on their way out.
+    private var isFading = false
+    private var isAway: Bool { hidesBars && !showsBars }
+    /// Behind them, while they are over the page.
+    private let shelf = BarBack(), column = BarBack()
+    /// As far as their shadow reaches.
+    private static let shade: CGFloat = 14
+    var isTyping: () -> Bool = { false }
+    /// Something else needs them to stay.
+    var isHeld: () -> Bool = { false }
+    /// Where the pointer is in the window. The checks bring their own.
+    lazy var pointer: () -> NSPoint? = { [weak self] in self?.window?.mouseLocationOutsideOfEventStream }
+    /// Until they come, and while they are there.
+    private var timer: Timer?
+    private var unused: Double?
+    /// Whoever only passes the edge does not want them, and whoever slips off them for a moment still does.
+    static let patience = 0.1, grace = 0.35
+
+    /// At once, for the keyboard. Only the picture of them slides.
+    func showBars() {
+        slide(true)
+        watchBars()
+    }
+    private func slide(_ isIn: Bool) {
+        guard hidesBars, isIn != showsBars else { return }
+        let parts = [shelf, column, strip, bar], old = parts.map { $0.layer?.presentation()?.frame ?? $0.frame }
+        let lights = isFullScreen ? [] : buttonsOfWindow, before = lights.map { $0.isHidden ? 0 : $0.layer?.presentation()?.opacity ?? 1 }
+        isFading = !isIn && window?.isVisible == true && Motion.amount != .none
+        showsBars = isIn
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        guard window?.isVisible == true, Motion.amount != .none else { return }
+        func move(_ view: NSView, _ old: NSRect) {
+            guard old.origin != view.frame.origin else { return }
+            view.layer?.glide("position", from: NSValue(point: NSPoint(x: old.minX - view.frame.minX, y: old.minY - view.frame.minY)), to: NSValue(point: .zero))
+        }
+        if Motion.amount == .all {
+            for (view, old) in zip(parts, old) where !view.isHidden { move(view, old) }
+        } else if isIn { for view in parts { view.layer?.fade(from: 0) } }
+        for (light, old) in zip(lights, before) { light.layer?.fade(from: old) }
+        if isFading {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.time) { [weak self] in
+                self?.isFading = false
+                self?.needsLayout = true
+            }
+        }
+    }
+
+    /// Looks whether they are still needed, for as long as they are there.
+    func watchBars() {
+        timer?.invalidate()
+        (timer, unused) = (nil, nil)
+        // The end of typing leads here again.
+        guard showsBars, !isTyping() else { return }
+        // Not while a menu is open, because timers rest then.
+        timer = .scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
+        timer?.tolerance = 0.03
+    }
+    private func look() {
+        let now = CACurrentMediaTime()
+        if isNear || isHeld() { unused = nil } else if let unused, now - unused >= Self.grace {
+            slide(false)
+            watchBars()
+        } else { unused = unused ?? now }
+    }
+    /// The pointer is at an edge the bars come from, or on them.
+    private var isNear: Bool {
+        guard let at = pointer().map({ convert($0, from: nil) }) else { return false }
+        let x = isMirrored ? bounds.width - at.x : at.x
+        guard x >= 0, x <= bounds.width, at.y <= bounds.height else { return false }
+        // Above a window in full screen is only the menu bar.
+        guard at.y >= 0 else { return isFullScreen }
+        return at.y <= (showsBars ? header + 10 : Self.reach) || side != nil && x <= (showsBars ? sideWidth + Look.gap * 2 + 10 : Self.reach)
+    }
+    private static let reach: CGFloat = 3
+    func pointerMoved() {
+        guard isAway else { return }
+        timer?.invalidate()
+        timer = !isNear ? nil : .scheduledTimer(withTimeInterval: Self.patience, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if let self, self.isNear { self.showBars() } }
+        }
+    }
+    override func mouseEntered(with event: NSEvent) { pointerMoved() }
+    override func mouseExited(with event: NSEvent) { pointerMoved() }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        guard hidesBars else { return }
+        // All of it, because a quick pointer goes past the edge into the menu bar.
+        for area in [bounds, NSRect(x: 0, y: 0, width: bounds.width, height: Self.reach)]
+            + (side == nil ? [] : [NSRect(x: isMirrored ? bounds.width - Self.reach : 0, y: 0, width: Self.reach, height: bounds.height)]) {
+            addTrackingArea(NSTrackingArea(rect: area, options: [.mouseEnteredAndExited, .activeInActiveApp], owner: self))
+        }
+    }
+}
+
+/// What the bars lie on when they are over the page. The window can be moved by it.
+private final class BarBack: NSView {
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        shadow = NSShadow()
+        layer?.shadowOpacity = 0.25
+        layer?.shadowRadius = 6
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = Look.window.cgColor }
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
     }
 }
 

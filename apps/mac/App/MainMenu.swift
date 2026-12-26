@@ -48,6 +48,14 @@ enum MainMenu {
             item(String(localized: "Find Next"), #selector(BrowserWindow.findNext), "g"),
             item(String(localized: "Find Previous"), #selector(BrowserWindow.findPrevious), "g", [.command, .shift]),
         ])
+        let view = menu(String(localized: "View"), [
+            Command.sideTabs.item, Command.toolbarTabs.item,
+            .separator(),
+            Command.hideBars.item,
+            .separator(),
+            item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+            Command.onlyPage.item,
+        ])
         // Zoom In works with and without Shift.
         let plus = item(String(localized: "Zoom In"), #selector(BrowserWindow.zoomIn), "=")
         plus.isHidden = true
@@ -82,23 +90,20 @@ enum MainMenu {
             .separator(),
             Command.sleepTab.item, Command.sleepOthers.item,
             .separator(),
-            Command.sideTabs.item, Command.toolbarTabs.item,
-            .separator(),
         ] + numbers)
         let window = menu(String(localized: "Window"), [
             item(String(localized: "Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"),
             item(String(localized: "Zoom"), #selector(NSWindow.performZoom(_:))),
-            item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
             .separator(),
             item(String(localized: "Bring All to Front"), #selector(NSApplication.arrangeInFront(_:))),
         ])
         NSApp.servicesMenu = services
         NSApp.windowsMenu = window
-        (NSApp as? BrowserApplication)?.firstMenus = [file, tabs]
+        (NSApp as? BrowserApplication)?.firstMenus = [file, view, tabs]
         let help = menu(String(localized: "Help"), [Command.changes.item, Command.problem.item])
         NSApp.helpMenu = help
         let bar = NSMenu()
-        for menu in [app, file, edit, page, history, bookmarks, profiles, tabs, window, help] { bar.addItem(.holder(menu.title, menu)) }
+        for menu in [app, file, edit, view, page, history, bookmarks, profiles, tabs, window, help] { bar.addItem(.holder(menu.title, menu)) }
         return bar
     }
 

@@ -9,7 +9,7 @@ enum Settings {
     static func start() {
         UserDefaults.standard.register(defaults: [
             "restoresTabs": true, "holdsToQuit": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
-            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "sideWidth": 200, "look": Look.system.rawValue,
+            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
         chooseEngine()
@@ -66,6 +66,11 @@ enum Settings {
             UserDefaults.standard.set(newValue, forKey: "tabsInToolbar")
             if newValue { hasTabsAtSide = false }
         }
+    }
+    /// What new windows start with: how it was chosen last.
+    static var hidesBars: Bool {
+        get { flag("hidesBars") }
+        set { UserDefaults.standard.set(newValue, forKey: "hidesBars") }
     }
     static var sideWidth: CGFloat {
         get { UserDefaults.standard.double(forKey: "sideWidth") }

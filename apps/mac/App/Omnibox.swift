@@ -162,6 +162,8 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
     let sign = NSImageView()
     /// Something beside the text changed.
     var onChange: (() -> Void)?
+    /// The keyboard came to the field or left it.
+    var onEdit: ((Bool) -> Void)?
     /// The address, and whether it goes in a new tab.
     var onGo: ((URL, Bool) -> Void)?
     /// For checks, so that they do not depend on what a search engine answers.
@@ -206,7 +208,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.delegate = self
-        field.onFocus = { [weak self] in self?.isEditing = $0; self?.warn(); self?.explain() }
+        field.onFocus = { [weak self] in self?.isEditing = $0; self?.warn(); self?.explain(); self?.onEdit?($0) }
         list.isHidden = true
         list.onPick = { [weak self] in self?.go($0) }
         explain()

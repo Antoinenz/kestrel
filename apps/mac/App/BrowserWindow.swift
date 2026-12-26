@@ -53,6 +53,11 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         root.makeMenu = { [weak self] in self?.menu() ?? NSMenu() }
         window.contentView = root
         placeTabs()
+        hideBars(Settings.hidesBars)
+        root.isTyping = { [weak self] in self?.omnibox.isEditing == true }
+        // What hangs on a button, such as the popup of an extension, is a window of its own.
+        root.isHeld = { [weak self] in self?.strip.isDragging == true || self?.window.childWindows?.contains(where: \.isVisible) == true }
+        omnibox.onEdit = { [weak root] in if $0 { root?.showBars() } else { root?.watchBars() } }
         window.delegate = self
         omnibox.onGo = { [weak self] url, inNewTab in
             guard let self else { return }
@@ -213,6 +218,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         tab.webView?.pauseAllMediaPlayback(completionHandler: nil)
         Task {
             await leaving[tab.id]?.value
+            await (tab.webView as? PageView)?.comeBack()
             await within(.milliseconds(500)) { await tab.note() }
             // It may have been opened again already, and even be in another window.
             guard !tabs.contains(tab), tab.owner === self else { return }
@@ -254,7 +260,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
         tab.wake()
         showSelected()
-        if let old { leave(old) }
+        if let old, old !== tab { leave(old) }
         strip.reload()
     }
 
@@ -297,6 +303,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         guard let view = tab.webView, tabs.contains(tab) else { return }
         leaving[tab.id] = Task {
             defer { leaving[tab.id] = nil; packOldPictures() }
+            await (view as? PageView)?.comeBack()
             // A page that hangs never answers.
             await within(.seconds(2)) {
                 await tab.note()
@@ -378,7 +385,10 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func showExtensions() { bar.showExtensions() }
     func showProfile() { bar.showProfile() }
     /// Where the popup of this extension belongs.
-    func button(for id: String) -> NSView { bar.button(for: id) }
+    func button(for id: String) -> NSView {
+        root?.showBars()
+        return bar.button(for: id)
+    }
 
     // MARK: What tabs tell
 
@@ -479,17 +489,47 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func windowDidMove(_ notification: Notification) { session.remember(window) }
     func windowWillEnterFullScreen(_ notification: Notification) { fullScreen(true) }
     func windowWillExitFullScreen(_ notification: Notification) { fullScreen(false) }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { fullScreen(false) }
     private func fullScreen(_ isOn: Bool) {
         strip.isFullScreen = isOn
         root?.isFullScreen = isOn
+        if !isOn, hidWithFullScreen { hideBars(false) }
     }
+
+    /// The bars are only there while they are needed, and lie over the page then.
+    private(set) var hidesBars = false
+    /// Only for as long as it is in full screen.
+    private var hidWithFullScreen = false
+    private func hideBars(_ isOn: Bool) {
+        (hidesBars, hidWithFullScreen) = (isOn, false)
+        root?.hidesBars = isOn
+        root?.watchBars()
+    }
+    @objc func toggleBars(_ sender: Any?) {
+        hideBars(!hidesBars)
+        if !Session.isCheck { Settings.hidesBars = hidesBars }
+    }
+    /// Both at once, and with the bars back afterwards if they were there before.
+    @objc func showOnlyPage(_ sender: Any?) {
+        guard root?.isFullScreen != true || !hidesBars else { return turnFullScreen() }
+        if !hidesBars {
+            hideBars(true)
+            hidWithFullScreen = true
+        }
+        if root?.isFullScreen != true { turnFullScreen() }
+    }
+    /// The checks must not do that to the user's screen.
+    lazy var turnFullScreen: () -> Void = { [weak self] in self?.window.toggleFullScreen(nil) }
 
     // MARK: Menu actions
 
     @objc func duplicateTab(_ sender: Any?) { if let selected { duplicate(selected) } }
     func duplicate(_ tab: Tab) { if let url = tab.url { open(URLRequest(url: url), from: tab, select: true).source = tab.source } }
     @objc func closeTab(_ sender: Any?) { if let selected { close(selected) } }
-    @objc func openLocation(_ sender: Any?) { window.makeFirstResponder(omnibox.field) }
+    @objc func openLocation(_ sender: Any?) {
+        if let view = selected?.webView as? PageView, view.isAway { Task { await view.comeBack() } }
+        window.makeFirstResponder(omnibox.field)
+    }
     @objc func findInPage(_ sender: Any?) { find.open() }
     @objc func findNext(_ sender: Any?) { if find.isHidden { find.open() } else { find.forward() } }
     @objc func findPrevious(_ sender: Any?) { if find.isHidden { find.open() } else { find.back() } }
@@ -639,6 +679,12 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         case #selector(showInspector), #selector(savePage): return view != nil && selected?.trouble == nil
         case #selector(viewSource): return PageSource.isThere && view != nil && selected?.trouble == nil && selected?.isDocument == false && selected?.source?.url != selected?.url
         case #selector(bookmarkAll): return pages.count > 1
+        case #selector(toggleBars):
+            item.title = hidesBars ? String(localized: "Always Show Tabs and Toolbar") : Command.hideBars.title
+            return true
+        case #selector(showOnlyPage):
+            item.title = hidesBars && root?.isFullScreen == true ? String(localized: "Exit Full Screen") : Command.onlyPage.title
+            return true
         case #selector(copyLink), #selector(duplicateTab), #selector(showSite): return selected?.url != nil
         case #selector(deleteData): return profile.id != nil
         case #selector(bookmarkPage):
