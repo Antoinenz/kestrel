@@ -119,6 +119,8 @@ The owner's own browser until now, so more comes over than from the others (`saf
 
 **Full screen.** macOS's own keeps the bars. "Full Screen with Only the Page" does both at once, and brings the bars back afterwards if they were there before. What a page puts in full screen itself is a window of WebKit's, which takes our web view and leaves another view in its place. Nothing may put the web view back into our window until then (`PageView.isAway`), and going to another tab ends it first.
 
+**Moving the window.** Only empty places among the bars do it (`WindowMove`). macOS moves a window by everything in its title bar that does not answer the private `_opaqueRectForWindowMoveWhenInTitlebar`, before the view hears of the click; `mouseDownCanMoveWindow` is not enough for views of our own. The bars and the root view answer it, and `--check-drag` fails if macOS stops asking.
+
 `--check-layout`, `--check-hidden` and `--check-screen` look at all of this, but never fill the screen, so real full screen has to be tried by hand.
 
 ## Measured from the pictures
