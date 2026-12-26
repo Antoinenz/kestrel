@@ -244,6 +244,16 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if let empty, empty.url == nil { close(empty) }
     }
 
+    /// Takes a closed tab off the list for good.
+    func forget(_ tab: Tab) {
+        guard closed.contains(tab.id) else { return }
+        closed.removeAll { $0 == tab.id }
+        list.forgetClosed(id: tab.id)
+        tab.drop()
+        all[tab.id] = nil
+        home?.refresh()
+    }
+
     private func show(_ tab: Tab) {
         shot?.end()
         let old = selected
