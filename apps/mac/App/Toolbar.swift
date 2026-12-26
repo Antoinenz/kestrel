@@ -9,7 +9,7 @@ final class Toolbar: NSView {
     private let back = HoldButton("arrow.backward", String(localized: "Back"))
     private let forward = HoldButton("arrow.forward", String(localized: "Forward"))
     private let reload = HoldButton("arrow.clockwise", String(localized: "Reload"))
-    private let site = IconButton("switch.2", String(localized: "About This Site"), size: 11)
+    let site = IconButton("switch.2", String(localized: "About This Site"), size: 11)
     private let star = IconButton("star", String(localized: "Bookmark This Page"), size: 12)
     /// By extension. Kept while it runs, because its popup hangs on it.
     private var own: [(id: String, button: ExtensionButton)] = []
@@ -31,7 +31,7 @@ final class Toolbar: NSView {
         back.makeMenu = { [weak browser] in browser?.travelMenu(isBack: true) ?? NSMenu() }
         forward.makeMenu = { [weak browser] in browser?.travelMenu(isBack: false) ?? NSMenu() }
         reload.makeMenu = { [weak browser] in browser?.reloadMenu() ?? NSMenu() }
-        site.opensMenu(self, #selector(openSite))
+        site.opensMenu(browser, #selector(BrowserWindow.showSite))
         extensions.opensMenu(self, #selector(openExtensions))
         downloads.opensMenu(self, #selector(openDownloads))
         profile.opensMenu(self, #selector(openProfile))
@@ -122,7 +122,6 @@ final class Toolbar: NSView {
 
     // MARK: Menus
 
-    @objc private func openSite() { site.open(browser.siteMenu()) }
     @objc private func openExtensions() { extensions.open(browser.extensionsMenu()) }
     @objc private func openDownloads() { downloads.open(browser.session.downloads.menu()) }
     @objc private func openProfile() { profile.open(browser.profileMenu()) }
@@ -244,6 +243,8 @@ class IconButton: NSButton {
     private var hovered = false { didSet { needsDisplay = true } }
     /// Its menu is open.
     var isOpen = false { didSet { needsDisplay = true } }
+    /// When its panel closed, if it has one instead of a menu. Seconds since the Mac started.
+    var closed: TimeInterval?
     private let size: CGFloat
     init(_ symbol: String, _ name: String, size: CGFloat = 13) {
         self.size = size

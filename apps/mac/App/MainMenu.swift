@@ -61,7 +61,7 @@ enum MainMenu {
             item(String(localized: "Zoom Out"), #selector(BrowserWindow.zoomOut), "-"),
             item(String(localized: "Actual Size"), #selector(BrowserWindow.zoomReset), "0"),
             .separator(),
-            Command.source.item, Command.inspector.item,
+            Command.site.item, Command.source.item, Command.inspector.item,
         ])
         let history = live(String(localized: "History")) {
             [Command.history.item, Command.reopenTab.item, Command.restoreSession.item] + (AppDelegate.shared?.front?.historyItems ?? []) + [.separator(), Command.deleteData.item]

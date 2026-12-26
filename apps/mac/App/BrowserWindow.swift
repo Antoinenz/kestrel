@@ -21,6 +21,9 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     private(set) var selected: Tab?
     /// Closed tabs, asleep, for opening them again. The core remembers as many.
     private var closed: [UInt64] = []
+    /// What is said about the site in front, while it is open.
+    var sitePanel: SitePanel?
+    var siteButton: IconButton { bar.site }
     private(set) lazy var strip = TabStrip(browser: self)
     private lazy var bar = Toolbar(browser: self)
     var root: RootView? { window.contentView as? RootView }
@@ -241,6 +244,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         selected = tab
         omnibox.dismiss()
         find.close()
+        sitePanel?.close()
         if let picture = tab.picture, tab.url != nil, tab.trouble == nil {
             // The picture goes out first. Making a web view takes several frames, and WebKit holds back
             // the window's drawing while a page returns to it.
@@ -450,6 +454,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func windowWillClose(_ notification: Notification) {
         shot?.end()
         saving?.cancel()
+        sitePanel?.close()
         session.downloads.onChange[id] = nil
         session.updater?.onChange[id] = nil
         if let extensions = profile.extensions?.controller {
@@ -630,7 +635,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         case #selector(showInspector), #selector(savePage): return view != nil && selected?.trouble == nil
         case #selector(viewSource): return PageSource.isThere && view != nil && selected?.trouble == nil && selected?.isDocument == false && selected?.source?.url != selected?.url
         case #selector(bookmarkAll): return pages.count > 1
-        case #selector(copyLink), #selector(duplicateTab): return selected?.url != nil
+        case #selector(copyLink), #selector(duplicateTab), #selector(showSite): return selected?.url != nil
         case #selector(deleteData): return profile.id != nil
         case #selector(bookmarkPage):
             item.title = isBookmarked ? String(localized: "Remove Bookmark") : Command.bookmark.title

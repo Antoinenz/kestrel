@@ -105,33 +105,6 @@ extension BrowserWindow {
         return NSMenu([Command.reload.item(for: self), Command.reloadFresh.item(for: self), empty])
     }
 
-    /// What is known about the site in front, at the start of the address field.
-    func siteMenu() -> NSMenu {
-        let menu = NSMenu()
-        guard let tab = selected, let url = tab.url else { return menu }
-        menu.addItem(.sectionHeader(title: url.host() ?? url.absoluteString))
-        let trust = tab.webView?.serverTrust, isStrange = url.scheme == "https" && trust.map(Certificates.isStrange) ?? false
-        let isSafe = url.scheme == "https" && tab.webView?.hasOnlySecureContent != false && !isStrange
-        let lock = NSMenuItem.action(isStrange ? String(localized: "Certificate Is Not Trusted") : isSafe ? String(localized: "Connection Is Encrypted") : String(localized: "Connection Is Not Encrypted")) { [weak self] in self?.showCertificate(nil) }
-        lock.image = .menu(isSafe ? "lock" : "lock.open")
-        lock.isEnabled = trust != nil
-        menu.autoenablesItems = false
-        menu.addItem(lock)
-        if isStrange {
-            let ask = NSMenuItem.action(String(localized: "Stop Trusting It")) { tab.distrustServer() }
-            ask.image = .menu("hand.raised")
-            menu.addItem(ask)
-        }
-        menu.addItem(.separator())
-        menu.addItem(Command.copyLink.item(for: self))
-        if let host = url.host(), url.scheme?.hasPrefix("http") == true {
-            let clear = NSMenuItem.action(String(localized: "Delete This Site’s Data…")) { [weak self] in self?.deleteSite(host) }
-            clear.image = .menu("trash")
-            menu.addItem(clear)
-        }
-        return menu
-    }
-
     /// Those that run. Each can be opened, shown in the toolbar or not, and set up, all from its own line.
     func extensionsMenu() -> NSMenu {
         guard let extensions = profile.extensions, profile.id != nil || !profile.shownExtensions.isEmpty else {
@@ -177,7 +150,7 @@ extension BrowserWindow {
             (item.image, item.isEnabled) = (.menu(symbol), isEnabled)
             return item
         }
-        let hasPage = tab.url != nil, host = tab.url?.host(), place = tabs.firstIndex(of: tab) ?? 0
+        let hasPage = tab.url != nil, site = tab.url?.siteKey, place = tabs.firstIndex(of: tab) ?? 0
         // Pinned tabs only close one by one.
         let before = tabs[..<place].filter { !$0.isPinned }, after = tabs[min(place + 1, tabs.count)...].filter { !$0.isPinned }
         let hasMutedSite = tab.hasMutedSite, canMute = Tab.canMute && hasPage
