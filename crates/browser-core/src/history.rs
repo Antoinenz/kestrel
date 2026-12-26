@@ -1,6 +1,10 @@
 //! Visited pages and how they rank against typed text. All in memory, filled from the store at start.
 
-use crate::{search::Engine, text::fold};
+use crate::{
+    search::Engine,
+    sites::{self, Kept},
+    text::fold,
+};
 use memchr::memmem::Finder;
 use std::collections::{HashMap, HashSet};
 
@@ -22,6 +26,17 @@ pub struct Site {
     pub url: String,
 }
 
+/// A site as the new tab page shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tile {
+    pub site: Site,
+    /// The user's own name for it, or else the site's.
+    pub name: String,
+    /// The user's own name. Empty if there is none.
+    pub title: String,
+    pub is_kept: bool,
+}
+
 struct Entry {
     page: Page,
     /// Folded address without scheme or `www.`, which is what people type.
@@ -38,6 +53,10 @@ pub struct History {
     by_url: HashMap<String, usize>,
     /// Hosts that the new tab page leaves out.
     hidden: HashSet<String>,
+    /// What the pages of a host say it is called.
+    names: HashMap<String, String>,
+    /// In the order of their places.
+    kept: Vec<Kept>,
     version: u64,
 }
 
@@ -189,10 +208,11 @@ impl History {
         self.version += 1;
         self.entries.retain(|e| !is_gone(&e.page));
         self.by_url = self.entries.iter().enumerate().map(|(i, e)| (e.page.url.clone(), i)).collect();
-        // A hidden host says that someone was there, so it goes with its last page.
-        if !self.hidden.is_empty() {
-            let left = self.entries.iter().filter_map(|e| front(&e.page.url).map(|(_, host)| host));
-            self.hidden = left.filter(|h| self.hidden.contains(*h)).map(str::to_owned).collect();
+        // A hidden host or its name says that someone was there, so it goes with its last page.
+        if !self.hidden.is_empty() || !self.names.is_empty() {
+            let left: HashSet<_> = self.entries.iter().filter_map(|e| front(&e.page.url).map(|f| f.1)).collect();
+            self.hidden.retain(|h| left.contains(h.as_str()));
+            self.names.retain(|h, _| left.contains(h.as_str()));
         }
     }
 
@@ -210,8 +230,87 @@ impl History {
         self.hidden.iter()
     }
 
+    /// Takes a name that a page has given its site. Returns the host if that is news.
+    pub fn name(&mut self, url: &str, name: &str) -> Option<(String, String)> {
+        let (_, host) = front(url)?;
+        let name = sites::clean(name).filter(|n| self.names.get(host) != Some(n))?;
+        self.version += 1;
+        self.names.insert(host.to_owned(), name.clone());
+        Some((host.to_owned(), name))
+    }
+
+    pub fn names(&self) -> &HashMap<String, String> {
+        &self.names
+    }
+
+    /// Those that stay on the new tab page from now on, in place of the ones before.
+    pub fn keep(&mut self, mut kept: Vec<Kept>) {
+        self.version += 1;
+        kept.sort_by_key(|k| k.place);
+        self.kept = kept;
+    }
+
+    pub fn kept(&self) -> &[Kept] {
+        &self.kept
+    }
+
+    /// The new tab page is again as if the user had never changed it.
+    pub fn reset_sites(&mut self) {
+        self.version += 1;
+        self.hidden.clear();
+        self.kept.clear();
+    }
+
+    /// Whether the user has changed anything there.
+    pub fn is_arranged(&self) -> bool {
+        !self.hidden.is_empty() || !self.kept.is_empty()
+    }
+
+    /// What the new tab page shows: the sites the user keeps, all of them, and the most visited ones in the places
+    /// that are left.
+    pub fn tiles(&self, limit: usize, now: i64, engine: &Engine) -> Vec<Tile> {
+        let mut rest = self.top_sites(limit.saturating_sub(self.kept.len()), now, engine).into_iter();
+        let mut kept = self.kept.iter().peekable();
+        let mut all: Vec<Tile> = Vec::new();
+        loop {
+            let place = all.len() as u32;
+            let next = kept.next_if(|k| k.place <= place).map_or_else(|| Err(rest.next()), Ok);
+            let (site, own) = match next {
+                Ok(own) => (own.url.as_str().into(), Some(own)),
+                Err(Some(site)) => (site, None),
+                Err(None) => match kept.next() {
+                    Some(own) => (own.url.as_str().into(), Some(own)),
+                    None => break,
+                },
+            };
+            let title = own.map_or_else(String::new, |k| k.title.clone());
+            all.push(Tile { site, name: title.clone(), title, is_kept: own.is_some() });
+        }
+        self.fill_names(&mut all);
+        all
+    }
+
+    fn fill_names(&self, tiles: &mut [Tile]) {
+        for tile in tiles.iter_mut().filter(|t| t.name.is_empty()) {
+            let host = tile.site.host.as_str();
+            tile.name = self.names.get(host).cloned().unwrap_or_else(|| {
+                // Pages that only differ after the `?` are the same one.
+                let mut titles: HashMap<&str, &str> = HashMap::new();
+                for e in self.entries.iter().filter(|e| e.address.starts_with(host) && !e.title.is_empty()) {
+                    let path = &e.address[..e.address.find(['?', '#']).unwrap_or(e.address.len())];
+                    if path[host.len()..].is_empty() || path[host.len()..].starts_with('/') {
+                        titles.insert(path, &e.page.title);
+                    }
+                }
+                let mut titles: Vec<_> = titles.into_iter().collect();
+                titles.sort_unstable();
+                sites::guess(host, &titles.into_iter().map(|t| t.1).collect::<Vec<_>>())
+            });
+        }
+    }
+
     /// The hosts that are visited the most, where a visit counts for less the longer ago it was. Pages with search
-    /// results count for nothing, or the search engine would always be the first.
+    /// results count for nothing, or the search engine would always be the first. Those the user keeps are there already.
     pub fn top_sites(&self, limit: usize, now: i64, engine: &Engine) -> Vec<Site> {
         struct Sum<'a> {
             total: f64,
@@ -229,6 +328,9 @@ impl History {
             if worth > sum.most {
                 (sum.most, sum.url) = (worth, url);
             }
+        }
+        for (_, host) in self.kept.iter().filter_map(|k| front(&k.url)) {
+            sums.remove(host);
         }
         let mut best: Vec<_> = sums.into_iter().filter(|(host, _)| !self.hidden.contains(*host)).collect();
         best.sort_unstable_by(|a, b| b.1.total.total_cmp(&a.1.total).then(a.0.cmp(b.0)));
@@ -268,6 +370,12 @@ impl History {
         }
         best.sort_unstable_by(order);
         best.into_iter().map(|(_, i)| self.entries[i].page.clone()).collect()
+    }
+}
+
+impl From<&str> for Site {
+    fn from(url: &str) -> Self {
+        Self { host: front(url).map_or("", |f| f.1).to_owned(), url: url.to_owned() }
     }
 }
 
@@ -515,6 +623,54 @@ mod tests {
         assert_eq!(h.hidden().count(), 0);
         h.record("https://a.nz/1", "", NOW);
         assert_eq!(sites(&h).len(), 2);
+    }
+
+    fn tiles(h: &History, limit: usize) -> Vec<String> {
+        h.tiles(limit, NOW, &Engine::default()).into_iter().map(|t| t.name).collect()
+    }
+    fn kept(place: u32, url: &str, title: &str) -> Kept {
+        Kept { place, url: url.into(), title: title.into() }
+    }
+
+    #[test]
+    fn kept_sites_stay_in_their_place() {
+        let mut h = history(&[
+            ("https://a.nz/", "", 9, 0),
+            ("https://bee.nz/", "", 8, 0),
+            ("https://sea.nz/x", "", 7, 0),
+            ("https://dee.nz/", "", 6, 0),
+        ]);
+        assert_eq!(tiles(&h, 3), ["A", "Bee", "Sea"]);
+        h.keep(vec![kept(2, "https://www.a.nz/mine", "Mine"), kept(0, "https://own.nz/", "")]);
+        assert!(h.is_arranged());
+        assert_eq!(tiles(&h, 4), ["Own", "Bee", "Mine", "Sea"], "and none is there twice");
+        assert_eq!(tiles(&h, 1), ["Own", "Mine"], "all of the user's own");
+        h.hide("bee.nz".into());
+        assert_eq!(tiles(&h, 4), ["Own", "Sea", "Mine", "Dee"]);
+        h.keep(vec![kept(7, "https://own.nz/", ""), kept(7, "https://new.nz/", "")]);
+        assert_eq!(tiles(&h, 8), ["A", "Sea", "Dee", "Own", "New"], "no gap where there are too few");
+        h.forget(|_| true);
+        assert_eq!(tiles(&h, 8), ["Own", "New"], "deleting the history leaves them");
+        h.reset_sites();
+        assert!(!h.is_arranged() && tiles(&h, 8).is_empty());
+    }
+
+    #[test]
+    fn a_site_is_called_what_it_says() {
+        let mut h = history(&[
+            ("https://photos.example.org/photos", "Photos - Immich", 2, 0),
+            ("https://photos.example.org/albums?x=1", "Albums - Immich", 1, 0),
+            ("https://www.kea.nz/one?a", "One page", 1, 0),
+            ("https://www.kea.nz/one?b", "One page", 1, 0),
+            ("https://www.kea.nz.example/", "Other", 1, 9),
+        ]);
+        assert_eq!(tiles(&h, 2), ["Immich", "Kea"]);
+        let news = Some(("kea.nz".to_owned(), "Kea Club".to_owned()));
+        assert_eq!(h.name("https://www.kea.nz/two", " Kea  Club "), news);
+        assert_eq!((h.name("https://kea.nz/", "Kea Club"), h.name("https://kea.nz/", "")), (None, None));
+        assert_eq!(tiles(&h, 2), ["Immich", "Kea Club"]);
+        h.forget(|p| p.url.starts_with("https://www.kea.nz/"));
+        assert!(h.names().is_empty());
     }
 
     #[test]

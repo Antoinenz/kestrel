@@ -9,6 +9,7 @@ pub mod import;
 pub mod omnibox;
 pub mod safari;
 pub mod search;
+pub mod sites;
 pub mod sleep;
 pub mod store;
 pub mod tabs;

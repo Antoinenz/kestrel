@@ -12,6 +12,7 @@ use browser_core::{
     history::{self, History},
     omnibox,
     search::{self, Engine},
+    sites::Kept,
     sleep,
     store::{Bookmark, SiteChoice, Store},
 };
@@ -149,13 +150,19 @@ impl From<&Bookmark> for KeptPage {
     }
 }
 
-/// All pages at one host.
+/// All pages at one host, or an address that the user keeps on the new tab page.
 #[derive(uniffi::Record)]
 pub struct Site {
     /// Without `www.`, and with the port if it has one.
     pub host: String,
-    /// Its front page.
+    /// Its front page, or the address the user chose.
     pub url: String,
+    /// What it is called: by the user, by itself, or by its address.
+    pub name: String,
+    /// The user's own name for it. Empty if there is none.
+    pub title: String,
+    /// It stays in its place, however often it is visited.
+    pub is_kept: bool,
 }
 
 /// How short of memory the system says it is.
@@ -280,10 +287,42 @@ impl Core {
         self.write(move |store, profile| store.forget_pages(profile, start, i64::MAX).map(drop));
     }
 
-    /// The sites that are visited the most, for the new tab page.
+    /// The sites for the new tab page: those the user keeps, and the ones that are visited the most in the places left.
     pub fn top_sites(&self, limit: u32) -> Vec<Site> {
-        let sites = self.history().top_sites(limit as usize, now(), &engine());
-        sites.into_iter().map(|s| Site { host: s.host, url: s.url }).collect()
+        let tiles = self.history().tiles(limit as usize, now(), &engine());
+        tiles
+            .into_iter()
+            .map(|t| Site { host: t.site.host, url: t.site.url, name: t.name, title: t.title, is_kept: t.is_kept })
+            .collect()
+    }
+
+    /// Remembers which of these the user keeps, and where. Takes all that the page shows, in their order.
+    pub fn arrange_sites(&self, sites: Vec<Site>) {
+        let mut kept: Vec<Kept> = Vec::new();
+        for (place, site) in (0..).zip(sites).filter(|(_, s)| s.is_kept) {
+            if !kept.iter().any(|k| k.url == site.url) {
+                kept.push(Kept { place, url: site.url, title: site.title });
+            }
+        }
+        self.history().keep(kept.clone());
+        self.write(move |store, profile| store.keep_sites(profile, &kept));
+    }
+
+    /// The user's changes to these sites are gone, and removed ones may come back.
+    pub fn reset_sites(&self) {
+        self.history().reset_sites();
+        self.write(|store, profile| store.reset_sites(profile));
+    }
+
+    /// Whether the user has changed anything about them.
+    pub fn has_arranged_sites(&self) -> bool {
+        self.history().is_arranged()
+    }
+
+    /// What a page says its site is called.
+    pub fn name_site(&self, url: &str, name: &str) {
+        let Some((host, name)) = self.history().name(url, name) else { return };
+        self.write(move |store, profile| store.name_site(profile, &host, &name));
     }
 
     /// Leaves it out of the top sites until its history is deleted.
@@ -374,8 +413,18 @@ impl Core {
             let mut stored = History::default();
             store.pages(profile)?.into_iter().for_each(|page| stored.add(page));
             store.hidden_sites(profile)?.into_iter().for_each(|host| stored.hide(host));
+            stored.keep(store.kept_sites(profile)?);
+            for (host, name) in store.site_names(profile)? {
+                stored.name(&format!("https://{host}/"), &name);
+            }
             let mut history = filling.lock().unwrap_or_else(PoisonError::into_inner);
             history.hidden().for_each(|host| stored.hide(host.clone()));
+            for (host, name) in history.names() {
+                stored.name(&format!("https://{host}/"), name);
+            }
+            if !history.kept().is_empty() {
+                stored.keep(history.kept().to_vec());
+            }
             std::mem::take(&mut *history).into_pages().for_each(|page| stored.add(page));
             *history = stored;
             Ok(())
@@ -482,6 +531,26 @@ mod tests {
         assert_eq!((core.bookmarks().len(), core.bookmarks()[0].title.as_str()), (1, "Renamed"));
         core.forget_pages_since(0);
         assert!(core.recent_pages("", 5).is_empty() && core.is_bookmarked("https://a.nz/kite"));
+    }
+
+    #[test]
+    fn sites_can_be_arranged() {
+        let core = Core::new();
+        for (url, visits) in [("https://a.nz/", 3), ("https://bee.nz/", 2), ("https://sea.nz/", 1)] {
+            (0..visits).for_each(|_| core.record_visit(url, ""));
+        }
+        let names = || core.top_sites(8).into_iter().map(|s| s.name).collect::<Vec<_>>();
+        let mut sites = core.top_sites(8);
+        let mut last = sites.pop().unwrap();
+        last.is_kept = true;
+        sites.insert(0, last);
+        core.arrange_sites(sites);
+        assert_eq!((names(), core.has_arranged_sites()), (vec!["Sea".into(), "A".into(), "Bee".into()], true));
+        core.name_site("https://www.a.nz/x", "Kites");
+        core.record_visit("https://sea.nz/", "");
+        assert_eq!(names(), ["Sea", "Kites", "Bee"]);
+        core.reset_sites();
+        assert_eq!((names()[0].as_str(), core.has_arranged_sites()), ("Kites", false));
     }
 
     #[test]

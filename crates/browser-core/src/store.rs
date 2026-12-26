@@ -1,6 +1,6 @@
 //! What stays on disk: profiles, history and open windows. One SQLite file for all profiles.
 
-use crate::history::Page;
+use crate::{history::Page, sites::Kept};
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use std::path::Path;
 
@@ -94,6 +94,21 @@ const STEPS: &[&str] = &[
         value TEXT NOT NULL,
         changed INTEGER NOT NULL,
         PRIMARY KEY (profile, site, name)
+    ) WITHOUT ROWID;
+",
+    "
+    CREATE TABLE site_name (
+        profile INTEGER NOT NULL,
+        host TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (profile, host)
+    ) WITHOUT ROWID;
+    CREATE TABLE kept_site (
+        profile INTEGER NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        place INTEGER NOT NULL,
+        PRIMARY KEY (profile, url)
     ) WITHOUT ROWID;
 ",
 ];
@@ -253,7 +268,7 @@ impl Store {
     pub fn remove_profile(&mut self, id: i64) -> Result<()> {
         let change = self.db.transaction()?;
         change.execute("UPDATE profile SET removed = 1 WHERE id = ?", [id])?;
-        for table in ["page", "hidden_site", "site_choice", "bookmark", "window"] {
+        for table in ["page", "hidden_site", "site_choice", "site_name", "kept_site", "bookmark", "window"] {
             change.execute(&format!("DELETE FROM {table} WHERE profile = ?"), [id])?;
         }
         change.commit()
@@ -342,13 +357,59 @@ impl Store {
         Ok(())
     }
 
-    /// A hidden host says that someone was there, so it goes with its last page.
+    /// What the hosts are called, by their own pages.
+    pub fn site_names(&self, profile: i64) -> Result<Vec<(String, String)>> {
+        let mut query = self.db.prepare("SELECT host, name FROM site_name WHERE profile = ?")?;
+        query.query_map([profile], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn name_site(&self, profile: i64, host: &str, name: &str) -> Result<()> {
+        self.db
+            .prepare_cached("INSERT OR REPLACE INTO site_name (profile, host, name) VALUES (?, ?, ?)")?
+            .execute(params![profile, host, name])?;
+        Ok(())
+    }
+
+    /// Those that the user keeps on the new tab page. Like the hidden ones they are for this device alone, and not
+    /// synced.
+    pub fn kept_sites(&self, profile: i64) -> Result<Vec<Kept>> {
+        let mut query = self.db.prepare("SELECT place, url, title FROM kept_site WHERE profile = ? ORDER BY place")?;
+        query.query_map([profile], |r| Ok(Kept { place: r.get(0)?, url: r.get(1)?, title: r.get(2)? }))?.collect()
+    }
+
+    /// These and no others from now on.
+    pub fn keep_sites(&mut self, profile: i64, sites: &[Kept]) -> Result<()> {
+        let change = self.db.transaction()?;
+        change.execute("DELETE FROM kept_site WHERE profile = ?", [profile])?;
+        for site in sites {
+            change.execute(
+                "INSERT OR REPLACE INTO kept_site (profile, url, title, place) VALUES (?, ?, ?, ?)",
+                params![profile, site.url, site.title, site.place],
+            )?;
+        }
+        change.commit()
+    }
+
+    /// Nothing is hidden or kept any more.
+    pub fn reset_sites(&self, profile: i64) -> Result<()> {
+        for table in ["hidden_site", "kept_site"] {
+            self.db.execute(&format!("DELETE FROM {table} WHERE profile = ?"), [profile])?;
+        }
+        Ok(())
+    }
+
+    /// A hidden host or its name says that someone was there, so it goes with its last page.
     pub fn tidy_sites(&self, profile: i64) -> Result<()> {
-        self.db.execute(
-            "DELETE FROM hidden_site WHERE profile = ?1 AND NOT EXISTS (SELECT 1 FROM page WHERE profile = ?1
-             AND (instr(url, '://' || host || '/') OR instr(url, '://www.' || host || '/')))",
-            [profile],
-        )?;
+        // `0` comes right after `/`. This way each host is looked up, instead of reading all pages for it.
+        let visited = ["https://", "https://www.", "http://", "http://www."].map(|start| {
+            format!(
+                "NOT EXISTS (SELECT 1 FROM page WHERE profile = ?1 AND url >= '{start}' || host || '/' AND url < '{start}' || host || '0')"
+            )
+        });
+        for table in ["hidden_site", "site_name"] {
+            let query = format!("DELETE FROM {table} WHERE profile = ?1 AND {}", visited.join(" AND "));
+            self.db.prepare_cached(&query)?.execute([profile])?;
+        }
         Ok(())
     }
 
@@ -666,6 +727,8 @@ mod tests {
                 .unwrap();
             store.hide_site(id, "a.nz").unwrap();
             store.choose(id, "a.nz", "zoom", Some("1.5"), 1).unwrap();
+            store.name_site(id, "a.nz", "A").unwrap();
+            store.keep_sites(id, &[Kept { place: 0, url: "https://a.nz/".into(), title: "A".into() }]).unwrap();
             store.save_window(&SavedWindow { profile: id, ..window(id, &[id]) }).unwrap();
         }
         store.remove_profile(work.id).unwrap();
@@ -677,6 +740,8 @@ mod tests {
         assert_eq!((store.bookmarks(1).unwrap().len(), store.bookmarks(2).unwrap().len()), (1, 0));
         assert_eq!((store.hidden_sites(1).unwrap().len(), store.hidden_sites(2).unwrap().len()), (1, 0));
         assert_eq!((store.site_choices(1).unwrap().len(), store.site_choices(2).unwrap().len()), (1, 0));
+        assert_eq!((store.site_names(1).unwrap().len(), store.site_names(2).unwrap().len()), (1, 0));
+        assert_eq!((store.kept_sites(1).unwrap().len(), store.kept_sites(2).unwrap().len()), (1, 0));
         assert_eq!(store.windows().unwrap().iter().map(|w| w.profile).collect::<Vec<_>>(), [1]);
         store.visit(2, "https://late.nz/", "", 1).unwrap();
         store.forget_profile(work.id).unwrap();
@@ -724,12 +789,14 @@ mod tests {
         }
         for host in ["a.nz", "a.nz", "b.nz:80"] {
             store.hide_site(1, host).unwrap();
+            store.name_site(1, host, "A site").unwrap();
         }
         store.hide_site(2, "other.nz").unwrap();
         store.forget_page(1, "https://a.nz/1").unwrap();
         assert_eq!(store.hidden_sites(1).unwrap(), ["a.nz", "b.nz:80"]);
         store.forget_page(1, "https://www.a.nz/2").unwrap();
         assert_eq!(store.hidden_sites(1).unwrap(), ["b.nz:80"]);
+        assert_eq!(store.site_names(1).unwrap(), [("b.nz:80".into(), "A site".into())]);
         store.forget_pages(1, 0, i64::MAX).unwrap();
         assert!(store.hidden_sites(1).unwrap().is_empty());
         assert_eq!(store.hidden_sites(2).unwrap().len(), 1, "another profile's stay");
@@ -754,6 +821,20 @@ mod tests {
         store.choose(1, "a.nz", "camera", None, 50).unwrap();
         assert!(store.site_choices(1).unwrap().is_empty());
         assert_eq!(store.site_choices(2).unwrap().len(), 1, "another profile's stay");
+    }
+
+    #[test]
+    fn kept_sites_are_replaced_as_a_whole() {
+        let mut store = Store::in_memory().unwrap();
+        let kept = |place, url: &str| Kept { place, url: url.into(), title: String::new() };
+        store.keep_sites(1, &[kept(4, "https://a.nz/"), kept(1, "https://b.nz/")]).unwrap();
+        store.keep_sites(2, &[kept(0, "https://c.nz/")]).unwrap();
+        assert_eq!(store.kept_sites(1).unwrap(), [kept(1, "https://b.nz/"), kept(4, "https://a.nz/")]);
+        store.keep_sites(1, &[kept(0, "https://a.nz/")]).unwrap();
+        store.forget_pages(1, 0, i64::MAX).unwrap();
+        assert_eq!(store.kept_sites(1).unwrap(), [kept(0, "https://a.nz/")], "they are no history");
+        store.reset_sites(1).unwrap();
+        assert_eq!((store.kept_sites(1).unwrap().len(), store.kept_sites(2).unwrap().len()), (0, 1));
     }
 
     #[test]
