@@ -311,6 +311,21 @@ final class Checks {
         window.window.setContentSize(NSSize(width: 1240, height: 820))
         await picture(window, "9-update")
 
+        // What is new is read in a window of its own.
+        let news = "### New\n\n- **One row.** Tabs can sit in the toolbar, beside the address\n- A panel about the site, with `⌃⌘I`\n\n### Fixed\n\n- A longer line, which has to go on below, so that it can be seen to start where the words above it do and not under the dot"
+        let shown = UpdateView.window(for: Updater.Release(version: "99.0.1", url: site, sha256: "", minimumSystem: "15.4", notes: news)) { _ in }
+        shown.isReleasedWhenClosed = false
+        shown.orderBack(nil)
+        let text = (shown.contentView as! UpdateView).notes.documentView as! NSTextView
+        expect(text.string == "New\n•\tOne row. Tabs can sit in the toolbar, beside the address\n•\tA panel about the site, with ⌃⌘I\nFixed\n•\tA longer line, which has to go on below, so that it can be seen to start where the words above it do and not under the dot", "it is set out in headings and lists, without the marks: \(text.string.debugDescription)")
+        func weight(of word: String) -> CGFloat {
+            let font = text.textStorage!.attribute(.font, at: (text.string as NSString).range(of: word).location, effectiveRange: nil) as! NSFont
+            return (font.fontDescriptor.object(forKey: .traits) as! [NSFontDescriptor.TraitKey: Any])[.weight] as! CGFloat
+        }
+        expect(weight(of: "Fixed") > weight(of: "One row") && weight(of: "One row") > weight(of: "Tabs can"), "a heading stands out, and so does what a line starts with")
+        await picture(shown, "9-news")
+        shown.close()
+
         // Without the right to write there, it fails and leaves everything as it was.
         let home = app.deletingLastPathComponent()
         try! files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: home.path)
@@ -415,7 +430,7 @@ final class Checks {
         var isClicked = false
         let clicks = Timer(timeInterval: 0.05, repeats: true) { _ in
             MainActor.assumeIsolated {
-                guard !isClicked, let button = button("Relaunch Now", in: NSApp.modalWindow?.contentView) else { return }
+                guard !isClicked, let button = NSApp.windows.lazy.compactMap({ button("Relaunch Now", in: $0.contentView) }).first else { return }
                 isClicked = true
                 button.performClick(nil)
             }

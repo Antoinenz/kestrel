@@ -111,19 +111,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         Task {
             do {
                 try await updater?.look()
-                if let release = updater?.ready?.release { await offer(release) } else {
+                if let release = updater?.ready?.release { offer(release) } else {
                     await tell(String(localized: "You have the newest version"), String(localized: "Version \(Self.version)"))
                 }
             } catch { await tell(String(localized: "Looking for updates did not work"), error.localizedDescription) }
         }
     }
-    private func offer(_ release: Updater.Release) async {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Version \(release.version) is ready")
-        alert.informativeText = [release.notes, String(localized: "Your tabs come back after relaunching.")].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        alert.addButton(withTitle: String(localized: "Relaunch Now"))
-        alert.addButton(withTitle: String(localized: "Later"))
-        if await alert.show(in: nil) == .alertFirstButtonReturn { await relaunch() }
+    /// What is new, with the choice of having it now.
+    private func offer(_ release: Updater.Release) {
+        panels.close("Update")
+        panels.show("Update") {
+            UpdateView.window(for: release) { [weak self] now in
+                self?.panels.close("Update")
+                if now { self?.relaunchToUpdate(nil) }
+            }
+        }
     }
     @objc func relaunchToUpdate(_ sender: Any?) { Task { await relaunch() } }
     private func relaunch() async {
@@ -138,10 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         opensAgain = true
         outsideOfTasks { NSApp.terminate(nil) }
     }
-    @objc func showNews(_ sender: Any?) {
-        guard let release = updater?.ready?.release else { return }
-        Task { await tell(String(localized: "New in version \(release.version)"), release.notes) }
-    }
+    @objc func showNews(_ sender: Any?) { if let release = updater?.ready?.release { offer(release) } }
     @objc func toggleAutomaticUpdates(_ sender: Any?) { Settings.updatesAutomatically.toggle() }
 
     private func tell(_ title: String, _ text: String) async {
