@@ -764,6 +764,20 @@ final class Checks {
         await until("the history has it") { !core.suggest(text: "article", limit: 1).isEmpty }
         window.newTab(nil)
 
+        type("!gh ")
+        expect(box.field.placeholderString == "Search GitHub" && window.window.firstResponder === editor && !box.site.isHidden, "with a site in front, the field says where the words go: \(box.field.placeholderString ?? "-")")
+        await picture(window, "59-bang")
+        type("kea")
+        expect(box.field.stringValue == "kea" && box.list.rows.first?.detail == "Search GitHub", "and typing goes on there [\(box.field.stringValue)]")
+        start()
+        type("kea !gh nests")
+        expect(box.field.stringValue == "kea nests" && editor?.selectedRange().location == 9 && !box.site.isHidden, "a site named in the middle leaves the words and the caret [\(box.field.stringValue)]")
+        start()
+        type("!gh ")
+        press(#selector(NSResponder.deleteBackward))
+        expect(box.field.placeholderString?.hasSuffix("or type an address") == true && box.site.isHidden && window.window.firstResponder === editor, "and as before once the site is gone [\(box.field.stringValue)]")
+        start()
+
         type("yo")
         expect(box.field.stringValue == "youtube.com" && editor?.selectedRange() == NSRange(location: 2, length: 9), "the site is completed, and the rest is selected")
         expect(box.hint.stringValue.hasSuffix("YouTube") && box.list.rows.first?.kind == .site, "and named")

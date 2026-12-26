@@ -19,6 +19,14 @@ final class AddressField: NSTextField {
     private var isShort = false
 
     override class var cellClass: AnyClass? { get { AddressCell.self } set {} }
+    /// Changes what the empty field says. While typing, AppKit restarts the editing to do so, and says on the way
+    /// that it has ended.
+    func invite(_ words: String) {
+        isRewording = true
+        defer { isRewording = false }
+        placeholderString = words
+    }
+    private var isRewording = false
     private var editor: AddressEditor? { currentEditor() as? AddressEditor }
 
     private func shown(isShort: Bool) -> ShownAddress? { address.map { showAddress(address: $0.absoluteString, isShort: isShort) } }
@@ -76,6 +84,7 @@ final class AddressField: NSTextField {
         super.textDidChange(notification)
     }
     override func textDidEndEditing(_ notification: Notification) {
+        if isRewording { return }
         super.textDidEndEditing(notification)
         rest()
         onFocus?(false)
@@ -167,6 +176,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
     /// What is typed there is nobody's business.
     private let isPrivate: Bool
     private var bang: String?
+    private var bangSite = ""
     private var rows: [Row] = []
     private var choice = 0
     private var typed = ""
@@ -211,7 +221,10 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         field.followSettings()
         invite()
     }
-    private func invite() { field.placeholderString = String(localized: "Search \(Settings.engine) or type an address") }
+    private func invite() {
+        // With a bang in front, the words go to that site and nowhere else.
+        field.invite(bang == nil ? String(localized: "Search \(Settings.engine) or type an address") : String(localized: "Search \(bangSite)"))
+    }
     private func warn() {
         guard bang == nil else { return }
         let host = field.address?.host() ?? ""
@@ -355,7 +368,8 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
 
     private func setBang(_ trigger: String?, site name: String = "") {
         guard bang != trigger else { return }
-        bang = trigger
+        (bang, bangSite) = (trigger, name)
+        invite()
         if trigger == nil { warn() } else { site.show(name) }
     }
 
