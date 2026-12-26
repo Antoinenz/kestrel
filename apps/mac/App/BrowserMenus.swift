@@ -268,7 +268,9 @@ final class ExtensionRow: NSView {
         (pin.target, pin.action, options.target, options.action) = (self, #selector(turnPin), self, #selector(open))
         options.isEnabled = extensions.running[id]?.optionsPageURL != nil
         for view in [picture, label, pin, options] { addSubview(view) }
-        setFrameSize(NSSize(width: max(250, min(380, label.intrinsicContentSize.width + 36 + 80)), height: 30))
+        // Inside the line that lights up, with the same room on three sides and corners that run along its own.
+        for button in [pin, options] { button.layer?.cornerRadius = 4 }
+        setFrameSize(NSSize(width: max(250, min(380, label.intrinsicContentSize.width + 36 + 64)), height: 30))
         autoresizingMask = .width
         show()
     }
@@ -280,7 +282,8 @@ final class ExtensionRow: NSView {
         pin.show(isPinned ? "pin.fill" : "pin", isPinned ? String(localized: "Remove from Toolbar") : String(localized: "Show in Toolbar"))
         label.textColor = isLit ? .selectedMenuItemTextColor : .labelColor
         options.contentTintColor = isLit ? .selectedMenuItemTextColor : nil
-        pin.contentTintColor = isLit ? .selectedMenuItemTextColor : isPinned ? .controlAccentColor : nil
+        // A filled pin says that it is pinned. A colour of its own would be hard to see on the menu.
+        pin.contentTintColor = isLit ? .selectedMenuItemTextColor : isPinned ? .labelColor : .secondaryLabelColor
         needsDisplay = true
     }
     @objc private func turnPin() {
@@ -307,8 +310,8 @@ final class ExtensionRow: NSView {
         super.layout()
         let h = label.intrinsicContentSize.height, width = bounds.width
         lay(picture, 14, (bounds.height - 16) / 2, 16, 16)
-        lay(label, 36, ((bounds.height - h) / 2).rounded(), width - 36 - 76, h)
-        lay(pin, width - 70, 2, 26, 26)
-        lay(options, width - 40, 2, 26, 26)
+        lay(label, 36, ((bounds.height - h) / 2).rounded(), width - 36 - 60, h)
+        lay(pin, width - 54, 4, 22, 22)
+        lay(options, width - 30, 4, 22, 22)
     }
 }
