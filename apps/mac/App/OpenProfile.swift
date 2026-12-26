@@ -106,6 +106,7 @@ final class OpenProfile {
         c.mediaTypesRequiringUserActionForPlayback = .audio
         c.applicationNameForUserAgent = Self.safari
         c.userContentController.addUserScript(WKUserScript(source: Place.watch, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient))
+        c.userContentController.addUserScript(WKUserScript(source: PageFacts.room, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         c.userContentController.add(PageWatcher(), contentWorld: .defaultClient, name: "touched")
         let add = Selector(("_addUserStyleSheet:"))
         if let slim = Self.slimBar, c.userContentController.responds(to: add) { c.userContentController.perform(add, with: slim) }
