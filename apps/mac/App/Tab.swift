@@ -185,6 +185,8 @@ final class Tab: NSObject {
             try? await Task.sleep(for: .milliseconds(400))
             guard let self, let owner, same(view.url, url) else { return }
             owner.profile.core.recordVisit(url: url.absoluteString, title: view.title ?? "")
+            // Private windows have no page to show it on.
+            if owner.profile.id != nil { Task { await owner.profile.names.learn(from: view, at: url, for: owner.profile.core) } }
             await owner.profile.icons.find(for: view, at: url)
             owner.tabChanged(self)
         }

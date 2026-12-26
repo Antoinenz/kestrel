@@ -10,6 +10,7 @@ final class OpenProfile {
     let marks: Core
     let store: WKWebsiteDataStore
     let icons: Icons
+    let names = SiteNames()
     /// Private windows share those of the profile they were opened from.
     let extensions: Extensions?
     let certificates: Certificates
