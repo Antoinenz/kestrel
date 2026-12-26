@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 
 /// What a tab is and what it costs, shown while the pointer rests on it. Lies over the page like the list of suggestions, so it
 /// needs no window. Nothing is made or measured until then.
@@ -12,7 +13,7 @@ final class TabCard: NSView {
     private var timer: Timer?
     private var isLeaving = false
     let meter = Meter()
-    /// How the page looks, below the words.
+    /// How the page looks, above the words.
     let view = NSView()
     /// `coming` keeps the place free, so that nothing jumps when the picture is there.
     private enum Preview { case none, coming, here, failed }
@@ -41,7 +42,7 @@ final class TabCard: NSView {
         for label in [address, facts] { (label.font, label.textColor) = (.systemFont(ofSize: 11), .secondaryLabelColor) }
         for label in [title, address, facts] { addSubview(label) }
         view.wantsLayer = true
-        view.layer?.cornerRadius = Look.corner - Self.rim / 2
+        view.layer?.cornerRadius = Look.corner - Self.rim
         view.layer?.masksToBounds = true
         view.layer?.contentsGravity = .resizeAspectFill
         view.setAccessibilityElement(false)
@@ -144,11 +145,22 @@ final class TabCard: NSView {
     private func update() {
         guard let tab, let item, let superview, item.window != nil else { return hide() }
         look(at: tab)
-        (title.stringValue, address.stringValue) = (tab.title, tab.url.map { Omnibox.short($0.absoluteString) } ?? "")
+        (title.stringValue, address.stringValue) = (tab.title, tab.url.map(Self.site) ?? "")
         facts.stringValue = describe(tab)
         // Below the tab, or beside it when the tabs are at the side.
         let at = superview.convert(item.bounds, from: item), room = superview.bounds, width = min(Self.size, room.width - Look.gap * 2)
         var y = Self.edge - 1
+        view.isHidden = preview == .none || preview == .failed
+        if !view.isHidden {
+            // As the page is in the window, or its upper part if that is tall.
+            let inner = width - Self.rim * 2, page = tab.owner?.area.bounds.size ?? .zero, height = (inner * min(0.65, page.height / max(1, page.width))).rounded()
+            view.frame = NSRect(x: Self.rim, y: Self.rim, width: inner, height: height)
+            if let image = view.layer?.contents, CFGetTypeID(image as CFTypeRef) == CGImage.typeID {
+                let image = image as! CGImage, shown = height / inner * CGFloat(image.width) / CGFloat(max(1, image.height))
+                view.layer?.contentsRect = CGRect(x: 0, y: 0, width: 1, height: min(1, shown))
+            }
+            y = view.frame.maxY + Self.edge - 3
+        }
         for label in [title, address, facts] {
             label.isHidden = label.stringValue.isEmpty
             guard !label.isHidden else { continue }
@@ -158,20 +170,16 @@ final class TabCard: NSView {
             y += height + 3
         }
         y += Self.edge - 4
-        view.isHidden = preview == .none || preview == .failed
-        if !view.isHidden {
-            // As the page is in the window, or its upper part if that is tall.
-            let inner = width - Self.rim * 2, page = tab.owner?.area.bounds.size ?? .zero, height = (inner * min(0.65, page.height / max(1, page.width))).rounded()
-            view.frame = NSRect(x: Self.rim, y: y, width: inner, height: height)
-            if let image = view.layer?.contents, CFGetTypeID(image as CFTypeRef) == CGImage.typeID {
-                let image = image as! CGImage, shown = height / inner * CGFloat(image.width) / CGFloat(max(1, image.height))
-                view.layer?.contentsRect = CGRect(x: 0, y: 0, width: 1, height: min(1, shown))
-            }
-            y += height + Self.rim
-        }
         let x = isBeside ? isMirrored ? at.minX - 6 - width : at.maxX + 6 : isMirrored ? at.maxX - width : at.minX
         let top = isBeside ? at.minY : at.maxY + 4
         frame = NSRect(x: min(max(x, Look.gap), room.maxX - width - Look.gap).rounded(), y: max(Look.gap, min(top, room.maxY - y - Look.gap)).rounded(), width: width, height: y)
+    }
+
+    /// Only the name of the site, with its port if it has one. An address without a site, such as of a file, is shown as it is.
+    private static func site(_ url: URL) -> String {
+        let shown = showAddress(address: url.absoluteString, isShort: true)
+        guard shown.host.length > 0 else { return shown.text }
+        return String((shown.text as NSString).substring(from: Int(shown.host.start)).prefix { !"/?#".contains($0) })
     }
 
     /// One line, only with what there is to say.

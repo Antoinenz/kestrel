@@ -1974,13 +1974,14 @@ final class Checks {
         await see.rest(0.4)
         expect(card.view.frame.height > 150, "there is a place for the picture from the start \(card.view.frame)")
         await until("one that rests there sees the page") { shows() != nil }
-        expect(isUp() && card.title.stringValue == "Article" && card.address.stringValue == "127.0.0.1/article", "one that rests there is told its name and address: \(card.title.stringValue), \(card.address.stringValue)")
+        expect(isUp() && card.title.stringValue == "Article" && card.address.stringValue == "127.0.0.1:\(site.port!)", "one that rests there is told its name and site, not the whole address: \(card.title.stringValue), \(card.address.stringValue)")
         expect(card.facts.stringValue.contains("MB") && !card.facts.stringValue.contains("CPU"), "and what it uses, but not that it hardly uses the processor: \(card.facts.stringValue)")
+        expect(card.view.frame.maxY < card.title.frame.minY && card.facts.frame.maxY < card.bounds.height, "the picture is above the words")
         let home = see.item(article), spot = home.convert(home.bounds, to: card.superview)
         expect(card.frame.minY == spot.maxY + 4 && card.frame.minX == spot.minX, "below the tab")
         await picture(window, "85-card-dark")
         rest(on: other)
-        expect(isUp() && card.tab === other && card.address.stringValue.hasSuffix("/other"), "the next tab does not have to be waited for")
+        expect(isUp() && card.tab === other && card.title.stringValue == "Other", "the next tab does not have to be waited for")
         await until("a page that nobody has looked at yet is there too, in its colour \(shows() ?? [])") { shows().map { $0[1] > $0[0] + 40 && $0[1] > $0[2] + 20 } ?? false }
         expect(other.webView?.superview == nil && other.picture == nil, "without a place in the window")
         await picture(window, "85-card-unseen")
