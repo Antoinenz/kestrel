@@ -42,6 +42,8 @@ final class Toolbar: NSView {
         (update.target, update.action) = (self, #selector(openUpdate))
         for view in [back, forward, reload, box, extensions, downloads, profile, update, more] { addSubview(view) }
         for view in [site, omnibox.sign, omnibox.site, omnibox.hint, omnibox.field, star] { box.addSubview(view) }
+        // Their corners run along those of the field, which are 3 points further out.
+        for button in [site, star] { button.layer?.cornerRadius = Look.corner - 3 }
         omnibox.site.onChange = { [weak self] in self?.needsLayout = true }
         omnibox.onChange = { [weak self] in self?.needsLayout = true }
         showDownloads()
@@ -215,6 +217,8 @@ final class Toolbar: NSView {
         site.isHidden = !isPage || omnibox.isTyping
         omnibox.sign.isHidden = !site.isHidden
         star.isHidden = !isPage || !Settings.showsStar
+        // Where the text pointer is depends on which buttons there are.
+        box.window?.invalidateCursorRects(for: box)
         let label = omnibox.site, from: CGFloat = 30, to = box.bounds.width - (star.isHidden ? 10 : 30)
         let h = omnibox.field.intrinsicContentSize.height
         box.lay(site, 3, 3, row - 6, row - 6)
@@ -254,7 +258,15 @@ final class AddressBox: NSView {
         // In a text that is being typed, this places the insertion point.
         if let editor = field.currentEditor() { editor.mouseDown(with: event) } else { field.mouseDown(with: event) }
     }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .iBeam) }
+    /// Where the pointer is one for typing: between the buttons at both ends.
+    var typingArea: NSRect {
+        var (from, to) = (bounds.minX, bounds.maxX)
+        for button in subviews where button is NSButton && !button.isHidden {
+            if button.frame.midX < bounds.midX { from = max(from, button.frame.maxX) } else { to = min(to, button.frame.minX) }
+        }
+        return NSRect(x: from, y: bounds.minY, width: max(0, to - from), height: bounds.height)
+    }
+    override func resetCursorRects() { addCursorRect(typingArea, cursor: .iBeam) }
 }
 
 /// A word in the accent colour, so it is noticed once and not in the way after that.

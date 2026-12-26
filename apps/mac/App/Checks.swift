@@ -988,6 +988,9 @@ final class Checks {
 
         expect(field.stringValue == short && color(0) == bright && color(12) == dim, "at rest it is short, and the site stands out")
         expect(!hasRing, "without a ring")
+        let lies = field.superview as! AddressBox, buttons = lies.subviews.compactMap { $0 as? IconButton }.filter { !$0.isHidden }
+        expect(buttons.count == 2 && !buttons.contains { $0.frame.intersects(lies.typingArea) } && lies.typingArea.contains(NSPoint(x: field.frame.midX, y: field.frame.midY)),
+               "the pointer is one for typing between the buttons, not on them \(lies.typingArea) \(buttons.map(\.frame))")
         await picture(window, "90-address")
         let middle = place("youtube.com/sho")
         click(middle)
