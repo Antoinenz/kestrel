@@ -221,6 +221,23 @@ extension Checks {
         if let shot = await shot("app", window, { window.shoot(.page) }) {
             expect(shot.isAt(5, 5, 0xffff00) && shot.isAt(5, -5, 0x00aa00) && shot.image.height % 3050 == 0, "a web app that scrolls a part of itself (\(shot.size))")
         }
+        // Three pixels for each point stay sharp, also where the page is an odd number of points wide and high
+        TestSite.files["/stripes"] = Data("<!doctype html><title>Stripes</title><style>body{margin:0;height:5000px;background:#fff}i{position:absolute;top:0;width:1px;height:200px;background:#000}</style><body><script>for(let x=0;x<400;x+=2)document.body.insertAdjacentHTML('beforeend',`<i style=left:${x}px></i>`)</script>".utf8)
+        await load("stripes", "Stripes", in: window)
+        let striped = window.selected!
+        // As wide as the page itself is, which a scrollbar makes narrower than what it is seen in.
+        func page() async -> Int { await number(striped, "return document.documentElement.clientWidth") }
+        var content = window.window.contentLayoutRect.size
+        if await page() % 2 == 0 { content.width += 1 }
+        if Int(striped.webView!.bounds.height) % 2 == 0 { content.height += 1 }
+        window.window.setContentSize(content)
+        await until("the page is an odd number of points wide") { await page() % 2 == 1 }
+        let odd = (width: await page(), height: Int(striped.webView!.bounds.height))
+        if let shot = await shot("stripes", window, { window.shoot(.page) }) {
+            let soft = stride(from: 0, to: 600, by: 37).reduce(0) { sum, y in sum + (0..<1200).count { !shot.isAt($0, y, $0 / 3 % 2 == 0 ? 0x000000 : 0xffffff) } }
+            expect(odd.height % 2 == 1 && shot.image.width == odd.width * 3 && soft == 0, "no pixel is stretched: \(soft) are soft in \(shot.size), of a page seen at \(odd)")
+        }
+        await load("app2", "App", in: window)
         await window.sleep([tab])
         window.newTab(nil)
         await window.sleep([tab])

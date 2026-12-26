@@ -89,13 +89,22 @@ final class Screenshot {
 
     // MARK: Drawing
 
-    /// One part of the view, as it is now.
+    /// One part of the view, as it is now. It may be a point wider or higher than asked for, which falls off the canvas.
     private func draw(_ rect: NSRect, _ scale: CGFloat) async throws -> CGImage {
+        let screen = view.window?.backingScaleFactor ?? 2
+        // WebKit makes whole pixels of the screen and rounds down what falls between two. Stretched back to size, all of
+        // the picture would be soft. So the part is made a little larger where it has to be.
+        func fitting(_ length: CGFloat) -> CGFloat {
+            var length = length.rounded(.up)
+            while (length * scale).truncatingRemainder(dividingBy: screen) != 0 { length += 1 }
+            return length
+        }
+        let rect = NSRect(origin: rect.origin, size: NSSize(width: fitting(rect.width), height: fitting(rect.height)))
         let c = WKSnapshotConfiguration()
         c.rect = rect
         c.afterScreenUpdates = false
         // WebKit multiplies this by what the screen has.
-        c.snapshotWidth = NSNumber(value: rect.width * scale / (view.window?.backingScaleFactor ?? 2))
+        c.snapshotWidth = NSNumber(value: rect.width * scale / screen)
         var image: CGImage?
         await within(.seconds(20)) { [view] in image = try? await view.takeSnapshot(configuration: c).cgImage(forProposedRect: nil, context: nil, hints: nil) }
         guard let image else { throw Problem.page }
@@ -111,7 +120,7 @@ final class Screenshot {
         if let box { rect = box.intersection(rect).isEmpty ? box : box.intersection(rect) }
         let scale = Self.scale(for: rect.size), image = try await draw(rect, scale)
         guard let canvas = ScreenshotCanvas(width: Int(rect.width * scale), height: Int(rect.height * scale)) else { throw Problem.room }
-        canvas.draw(image, in: CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height))
+        canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return (canvas, scale, false)
     }
 
@@ -156,7 +165,7 @@ final class Screenshot {
                 let image = try await draw(part, scale)
                 guard !isOver else { throw Problem.page }
                 let place = CGPoint(x: ((seen.minX - all[0]) * zoom * scale).rounded(), y: ((seen.minY - all[1]) * zoom * scale).rounded())
-                canvas.draw(image, in: CGRect(origin: place, size: CGSize(width: part.width * scale, height: part.height * scale)))
+                canvas.draw(image, in: CGRect(origin: place, size: CGSize(width: image.width, height: image.height)))
             }
         }
         return (canvas, scale, isCut)
