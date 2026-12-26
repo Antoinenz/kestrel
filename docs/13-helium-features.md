@@ -25,6 +25,7 @@
 
 | Helium | Kestrel | When |
 | --- | --- | --- |
+| Drag a tab out into its own window, and between windows | Done 2026-12-27 ([below](#tabs-between-windows)) | 1 |
 | Ctrl+Tab in most-recently-used order, optional | Same | 1 |
 | Open new tabs next to the current one, optional | Same | 1 |
 | Hibernate a tab, or all others, from its menu | "Sleep Tab" and "Sleep Other Tabs", with our snapshots on return ([03](03-tab-sleep-and-snapshots.md)) | 1 |
@@ -110,6 +111,14 @@ The owner's own browser until now, so more comes over than from the others (`saf
 - **Cookies** keep the user signed in at most sites. Not where a site also keeps something in its own storage, or ties the session to the browser.
 - **Not brought over:** passwords (the owner uses Proton Pass), what sites stored, extensions with their settings, and the history of Safari's other profiles.
 - Importing twice doubles nothing. Bookmarks that an older version brought over without folders move into them.
+
+## Tabs between windows
+
+Within its strip, a tab only changes its place. Pulled more than 32 points away it gets a window of its own, which follows the pointer (`TabDrag`); brought within 8 points of another window's strip it goes in there, and can come out again. The page moves as it is, so what plays goes on playing. Only windows of the same profile take a tab, and private ones only take private tabs. A window with one tab moves along with it. Escape takes everything back. In full screen a tab stays in its strip.
+
+A window that has lost its only tab is hidden, not closed, until the button is let go: the tab may come back to it, and the drag began there.
+
+`--check-pull` moves the tabs itself. How it feels with a real pointer has to be tried by hand.
 
 ## One row, and no bars
 

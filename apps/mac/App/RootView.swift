@@ -108,6 +108,12 @@ final class RootView: NSView {
         }
     }
     private var header: CGFloat { side == nil && !isCompact ? Look.header : Look.gap + Look.row + Look.gap }
+    /// Where the tabs are, or would be if the bars were not hidden: a row at the top, or a column at the side.
+    var tabZone: NSRect {
+        guard side != nil else { return NSRect(x: 0, y: 0, width: bounds.width, height: Look.gap + Look.row + Look.gap) }
+        let width = Look.gap + sideWidth + Look.gap
+        return NSRect(x: isMirrored ? bounds.width - width : 0, y: 0, width: width, height: bounds.height)
+    }
     /// Always some room for the page.
     private var sideWidth: CGFloat { side.map { min($0, max(TabStrip.narrow, bounds.width - Look.gap * 2 - 320)) } ?? 0 }
     private var buttonsOfWindow: [NSButton] { [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window?.standardWindowButton($0) } }

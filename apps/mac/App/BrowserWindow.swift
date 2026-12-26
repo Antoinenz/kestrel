@@ -179,20 +179,44 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
 
     /// The page comes along as it is, so what plays goes on playing.
-    @discardableResult func moveToNewWindow(_ tab: Tab) -> BrowserWindow? {
+    @discardableResult func moveToNewWindow(_ tab: Tab, size: NSSize? = nil) -> BrowserWindow? {
         guard tabs.count > 1, let index = tabs.firstIndex(of: tab) else { return nil }
         let guest = (tab, self, index), saved = saved([tab], selected: tab)
-        // The list only remembers closed tabs that have an address.
-        list.update(id: tab.id, url: "", title: "")
-        list.close(id: tab.id)
-        all[tab.id] = nil
-        follow(guest)
-        let new = session.newWindow(for: guest, saved)
+        release(guest)
+        let new = session.newWindow(for: guest, saved, size: size)
         // In this order, or what brings the page back would be deleted with the tab.
         new.save()
         save()
         return new
     }
+
+    /// A tab of another window comes here, as it is, and is the one in front. The other one may have none left then.
+    func receive(_ tab: Tab, from other: BrowserWindow) {
+        guard other !== self, let index = other.tabs.firstIndex(of: tab) else { return }
+        let isPinned = tab.isPinned, guest = (tab, other, index)
+        other.release(guest)
+        all[tab.id] = tab
+        tab.owner = self
+        list.open(id: tab.id, from: nil, select: true)
+        if isPinned { list.pin(id: tab.id, pinned: true) }
+        follow(guest)
+        // In this order, too.
+        save()
+        other.save()
+    }
+
+    /// Lets a tab go to another window, which is not the same as closing it.
+    private func release(_ guest: Guest) {
+        // The list only remembers closed tabs that have an address.
+        list.update(id: guest.tab.id, url: "", title: "")
+        list.close(id: guest.tab.id)
+        all[guest.tab.id] = nil
+        follow(guest)
+        if tabs.isEmpty { selected = nil }
+    }
+
+    /// Where the tabs are on the screen.
+    var tabZone: NSRect { root.map { window.convertToScreen($0.convert($0.tabZone, to: nil)) } ?? .zero }
 
     /// Several at once. None of them is shown on the way, which would wake it.
     func close(_ others: [Tab], keeping tab: Tab) {

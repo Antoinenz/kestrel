@@ -284,7 +284,7 @@ final class TabStrip: NSView {
     override func mouseMoved(with event: NSEvent) { pointerMoved() }
     func pointerMoved() {
         findPointer()
-        guard hovered !== rested || hovered == nil && card.tab != nil else { return }
+        guard TabDrag.current == nil, hovered !== rested || hovered == nil && card.tab != nil else { return }
         rested = hovered
         card.point(at: hovered?.tab, hovered, isBeside: isAtSide)
         guard hovered != nil else { return }
@@ -322,21 +322,42 @@ final class TabStrip: NSView {
     /// The tab that follows the pointer, and where it is.
     private var drag: (tab: Tab, at: NSPoint)?
     var isDragging: Bool { drag != nil }
-    private var held: (tab: Tab, start: NSPoint, grip: NSPoint)?
+    private var held: (tab: Tab, start: NSPoint, grip: NSPoint, index: Int)?
 
-    private func position(_ event: NSEvent) -> NSPoint {
-        let at = convert(event.locationInWindow, from: nil)
+    /// As if everything ran from left to right.
+    private func position(inWindow point: NSPoint) -> NSPoint {
+        let at = convert(point, from: nil)
         return NSPoint(x: isMirrored ? bounds.width - at.x : at.x, y: at.y)
     }
+    func position(onScreen point: NSPoint) -> NSPoint { position(inWindow: window?.convertPoint(fromScreen: point) ?? point) }
+    private func position(_ event: NSEvent) -> NSPoint { position(inWindow: event.locationInWindow) }
     func press(_ tab: Tab, _ event: NSEvent) {
         card.hide()
         Trail.add("tab pressed")
         browser.select(tab)
         guard let i = browser.tabs.firstIndex(of: tab), slots.indices.contains(i) else { return }
         let at = position(event)
-        held = (tab, at, NSPoint(x: at.x - slots[i].minX, y: at.y - slots[i].minY))
+        held = (tab, at, NSPoint(x: at.x - slots[i].minX, y: at.y - slots[i].minY), i)
     }
-    func pull(_ event: NSEvent) { pull(to: position(event)) }
+    /// Goes on with a tab that was taken in another window. `grip` is from the tab's top left.
+    func take(_ tab: Tab, grip: NSPoint) {
+        guard let i = browser.tabs.firstIndex(of: tab), slots.indices.contains(i) else { return }
+        let x = min(grip.x, slots[i].width - 6)
+        held = (tab, .zero, NSPoint(x: isMirrored ? slots[i].width - x : x, y: grip.y), i)
+        drag = (tab, .zero)
+    }
+    /// Where that point of a tab is, in the coordinates of the window.
+    func spot(of tab: Tab, at grip: NSPoint) -> NSPoint? {
+        items.first { $0.tab === tab }.map { $0.convert(NSPoint(x: min(grip.x, $0.bounds.width - 6), y: grip.y), to: nil) }
+    }
+    func pull(_ event: NSEvent) {
+        // Once a tab is out, its drag takes the events by itself.
+        guard TabDrag.current == nil else { return }
+        pull(to: position(event))
+        guard drag != nil, let held, let window, let i = browser.tabs.firstIndex(of: held.tab), slots.indices.contains(i) else { return }
+        let grip = NSPoint(x: isMirrored ? slots[i].width - held.grip.x : held.grip.x, y: held.grip.y)
+        TabDrag.begin(held.tab, of: browser, from: held.index, grip: grip, at: window.convertPoint(toScreen: event.locationInWindow))
+    }
     func pull(to at: NSPoint) {
         guard let held, let i = browser.tabs.firstIndex(of: held.tab), slots.indices.contains(i) else { return }
         guard drag != nil || hypot(at.x - held.start.x, at.y - held.start.y) > 4 else { return }

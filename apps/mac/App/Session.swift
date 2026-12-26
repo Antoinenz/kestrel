@@ -143,15 +143,16 @@ final class Session {
     }
 
     /// For a tab that leaves another one.
-    func newWindow(for guest: BrowserWindow.Guest, _ saved: SavedWindow) -> BrowserWindow {
+    func newWindow(for guest: BrowserWindow.Guest, _ saved: SavedWindow, size: NSSize? = nil) -> BrowserWindow {
         defer { nextWindow += 1 }
-        return add(BrowserWindow(id: nextWindow, session: self, profile: guest.from.profile, saved: saved, guest: guest))
+        return add(BrowserWindow(id: nextWindow, session: self, profile: guest.from.profile, saved: saved, guest: guest), size: size)
     }
 
-    @discardableResult private func add(_ new: BrowserWindow) -> BrowserWindow {
+    @discardableResult private func add(_ new: BrowserWindow, size: NSSize? = nil) -> BrowserWindow {
         // Where the last one was, or a step below another one that is open.
         if !new.window.setFrameUsingName("Browser") { new.window.center() }
         if let front = front?.window { new.window.cascadeTopLeft(from: front.cascadeTopLeft(from: .zero)) }
+        if let size { new.window.setFrame(NSRect(origin: new.window.frame.origin, size: size), display: false) }
         windows.append(new)
         // The first window of a profile gets its pinned tabs back.
         if let id = new.profile.id, let left = parked.removeValue(forKey: id) {
