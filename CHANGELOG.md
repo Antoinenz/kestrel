@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+### New
+
+- Pull a tab out of its window to give it a window of its own
+- Drag tabs from one window to another. A window with one tab moves with it, and Escape puts everything back
+
+### Fixed
+
+- Location: macOS now asks whether the browser may know where you are. Before, the question never came up and pages couldn't find you
+
 ## 0.8.1
 
 - The first click on the address field selects all of it
