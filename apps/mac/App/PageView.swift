@@ -6,6 +6,24 @@ final class PageView: WKWebView {
     /// With this, WebKit ends the scrollbars where the page's corners begin to curve.
     /// In full screen, WebKit puts it in a window of its own, where it has none.
     @available(macOS 27, *) override var cornerConfiguration: NSViewCornerConfiguration? { PageArea.corners(isSquare: (superview as? PageArea)?.isSquare ?? true) }
+    /// Something in it fills the screen: a video, or whatever the page chose. WebKit has then taken this view to a window of its
+    /// own, and left another one in its place until it brings it back.
+    var isAway: Bool {
+        #if DEBUG
+        if let pretended { return pretended }
+        #endif
+        return fullscreenState != .notInFullscreen
+    }
+    #if DEBUG
+    /// The checks cannot fill the user's screen.
+    var pretended: Bool?
+    #endif
+    /// Ends that, and returns when the view is back.
+    func comeBack() async {
+        guard isAway else { return }
+        await closeAllMediaPresentations()
+        for _ in 0..<100 where isAway { try? await Task.sleep(for: .milliseconds(20)) }
+    }
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         if #available(macOS 27, *) { invalidateCornerConfiguration() }

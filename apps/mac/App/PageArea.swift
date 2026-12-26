@@ -79,6 +79,8 @@ final class PageArea: NSView {
     }
 
     private func place(_ view: NSView, _ where_: NSWindow.OrderingMode) {
+        // It would be torn out of the full screen.
+        if (view as? PageView)?.isAway == true { return }
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view, positioned: where_, relativeTo: nil)
