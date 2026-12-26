@@ -39,6 +39,7 @@ final class Checks {
             case "--check-motion": await checks.motion()
             case "--check-loading": await checks.loading()
             case "--check-card": await checks.tabCard()
+            case "--check-site": await checks.sitePanel()
             case "--check-servers": await checks.servers()
             case "--check-buttons": await checks.buttonMenus()
             case "--check-tabs": await checks.tabMenus()
@@ -484,7 +485,7 @@ final class Checks {
         print("      ", names(menu).joined(separator: " | "))
         expect(dead(menu).isEmpty, "every item leads somewhere with a page \(dead(menu))")
         expect(["New Tab", "New Window", "New Private Window", "History", "Downloads", "Bookmarks", "Extensions…", "Settings…"].allSatisfy(names(menu).contains), "the menu has what belongs there")
-        for (name, other) in [("site", window.siteMenu()), ("profile", window.profileMenu()), ("tab", window.menu(for: tab)), ("extensions", window.extensionsMenu())] {
+        for (name, other) in [("profile", window.profileMenu()), ("tab", window.menu(for: tab)), ("extensions", window.extensionsMenu())] {
             expect(!other.items.isEmpty && dead(other).isEmpty, "so do the items of the \(name) menu: \(names(other).joined(separator: " | "))")
         }
         let bar = NSApp.mainMenu!.items.compactMap(\.submenu)
@@ -1504,7 +1505,7 @@ final class Checks {
     // MARK: Movement
 
     /// What the strip shows, down to its layers.
-    private struct Seen {
+    struct Seen {
         let window: BrowserWindow
         var root: RootView { window.root! }
         var strip: TabStrip { window.strip }
@@ -1870,8 +1871,10 @@ final class Checks {
         _ = window.perform(goOn.action!, with: goOn)
         await until("the user can go on") { tab.trouble == nil && tab.title == "Article" && !tab.isLoading }
         expect(await js(tab, "return (await fetch('/app')).status") as? Int == 200, "and what the page asks for arrives")
-        let menu = window.siteMenu().items.map(\.title)
-        expect(menu.contains("Certificate Is Not Trusted") && menu.contains("Stop Trusting It"), "the menu of the site does not call it safe \(menu)")
+        window.showSite(nil)
+        expect(window.sitePanel?.connection == .accepted && window.sitePanel?.certificate?.maker == "One", "what is said about the site does not call it safe \(String(describing: window.sitePanel?.certificate))")
+        if let panel = window.sitePanel?.window { await picture(panel, "93-site-accepted") }
+        window.sitePanel?.close()
         expect(Certificates(file: folder.appending(path: "Certificates/\(session.current.data).json")).accepts(tab.webView!.serverTrust!, at: Certificates.place(page)), "this is remembered for the next start")
 
         // As if this server had the certificate of the first when the user went on to it.
@@ -1912,7 +1915,7 @@ final class Checks {
         print(failures == 0 ? "All fine" : "\(failures) wrong")
     }
     /// A certificate made just now, that stays out of the keychain.
-    private static func identity(_ name: String, in folder: URL) -> SecIdentity {
+    static func identity(_ name: String, in folder: URL) -> SecIdentity {
         func openssl(_ words: String...) {
             let run = Process()
             (run.executableURL, run.arguments, run.standardError, run.currentDirectoryURL) = (URL(filePath: "/usr/bin/openssl"), words, FileHandle.nullDevice, folder)
@@ -1931,9 +1934,15 @@ final class Checks {
     private func tabCard() async {
         defer { try? FileManager.default.removeItem(at: folder) }
         Motion.chosen = .all
+        Meter.pace = 0.4
         let window = session.newWindow(), see = Seen(window: window), strip = see.strip, card = strip.card
         window.window.setContentSize(NSSize(width: 1240, height: 820))
         NSApp.appearance = NSAppearance(named: .darkAqua)
+        /// What the card shows of the page: the average colour of the picture, or nothing.
+        func shows() -> [Int]? {
+            guard !card.isHidden, !card.view.isHidden, let image = card.view.layer?.contents else { return nil }
+            return Picture.thumb(image as! CGImage).prefix(3).map(Int.init)
+        }
         func isUp() -> Bool { !card.isHidden }
         func rest(on tab: Tab?) {
             // It stays there, whatever the tabs do.
@@ -1955,13 +1964,18 @@ final class Checks {
         await see.rest(0.2)
         expect(!isUp() && card.title.stringValue.isEmpty, "a pointer that passes a tab brings up nothing, and nothing is made for it")
         await see.rest(0.4)
+        expect(card.view.frame.height > 150, "there is a place for the picture from the start \(card.view.frame)")
+        await until("one that rests there sees the page") { shows() != nil }
         expect(isUp() && card.title.stringValue == "Article" && card.address.stringValue == "127.0.0.1/article", "one that rests there is told its name and address: \(card.title.stringValue), \(card.address.stringValue)")
-        expect(card.facts.stringValue.contains("MB") && card.facts.stringValue.contains("CPU"), "and what it uses: \(card.facts.stringValue)")
+        expect(card.facts.stringValue.contains("MB") && !card.facts.stringValue.contains("CPU"), "and what it uses, but not that it hardly uses the processor: \(card.facts.stringValue)")
         let home = see.item(article), spot = home.convert(home.bounds, to: card.superview)
         expect(card.frame.minY == spot.maxY + 4 && card.frame.minX == spot.minX, "below the tab")
         await picture(window, "85-card-dark")
         rest(on: other)
         expect(isUp() && card.tab === other && card.address.stringValue.hasSuffix("/other"), "the next tab does not have to be waited for")
+        await until("a page that nobody has looked at yet is there too, in its colour \(shows() ?? [])") { shows().map { $0[1] > $0[0] + 40 && $0[1] > $0[2] + 20 } ?? false }
+        expect(other.webView?.superview == nil && other.picture == nil, "without a place in the window")
+        await picture(window, "85-card-unseen")
         window.mute(article, true)
         rest(on: article)
         expect(card.facts.stringValue.hasPrefix("Muted"), "it says that a tab is muted: \(card.facts.stringValue)")
@@ -1971,7 +1985,7 @@ final class Checks {
         expect(!isUp(), "it goes when the pointer is on no tab, also while that moves")
         rest(on: new)
         await see.rest(0.6)
-        expect(isUp() && card.address.isHidden && card.facts.isHidden && card.frame.height < 40, "of a new tab there is only the name")
+        expect(isUp() && card.address.isHidden && card.facts.isHidden && card.view.isHidden && card.frame.height < 40, "of a new tab there is only the name")
         rest(on: article)
         strip.press(article, NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
         strip.release()
@@ -1981,12 +1995,23 @@ final class Checks {
         rest(on: nil)
 
         // What the page does
-        _ = try? await article.webView!.evaluateJavaScript("setInterval(() => { const end = performance.now() + 90; while (performance.now() < end); }, 100); 0")
+        let once = "const end = performance.now() + 300; while (performance.now() < end); 0"
         rest(on: article)
-        await see.rest(1.8)
+        await see.rest(1.3)
+        _ = try? await article.webView!.evaluateJavaScript(once)
+        await see.rest(0.4)
+        expect(!card.facts.stringValue.contains("CPU"), "a short burst of work is not worth a word: \(card.facts.stringValue)")
+        rest(on: nil)
+        _ = try? await article.webView!.evaluateJavaScript("setInterval(() => { const end = performance.now() + 90; while (performance.now() < end); }, 100); 0")
+        await see.rest(0.2)
+        card.meter.isRunning = true
+        await see.rest(2.2)
+        rest(on: article)
+        await see.rest(0.6)
         let busy = card.facts.stringValue
         let share = busy.components(separatedBy: " · ").first { $0.contains("CPU") }.flatMap { Int($0.filter(\.isNumber)) } ?? 0
-        expect((60...130).contains(share), "a page that keeps a core busy says so: \(busy)")
+        expect((60...130).contains(share), "a page that has kept a core busy for a while says so at once: \(busy)")
+        card.meter.isRunning = false
         rest(on: nil)
         window.select(new)
         await until("it has its picture") { article.webView?.superview == nil }
@@ -1996,6 +2021,7 @@ final class Checks {
         card.point(at: article, see.item(article), isBeside: false)
         await see.rest(0.6)
         expect(card.facts.stringValue == String(localized: "Asleep"), "of a sleeping one: \(card.facts.stringValue)")
+        expect(shows() != nil && article.isAsleep, "with its picture, and it sleeps on")
         card.hide()
 
         // Long words, and little room
@@ -2005,7 +2031,7 @@ final class Checks {
         see.settle()
         rest(on: long)
         await see.rest(0.6)
-        expect(card.frame.height < 110 && card.superview!.bounds.contains(card.frame), "a long address ends after two lines \(card.frame)")
+        expect(card.frame.height - card.view.frame.height < 120 && card.superview!.bounds.contains(card.frame), "a long address ends after two lines \(card.frame)")
         await picture(window, "86-card-light")
         window.window.setContentSize(NSSize(width: 460, height: 400))
         see.settle()
@@ -2929,7 +2955,7 @@ final class Checks {
         window.pin(pinned, true)
         let tab = window.open(URLRequest(url: self.site.appending(path: "article")), from: nil, select: false)
         for path in ["other", "app"] { window.open(URLRequest(url: self.site.appending(path: path)), from: nil, select: false) }
-        let see = Seen(window: window), site = pinned.url!.host()!
+        let see = Seen(window: window), site = pinned.url!.siteKey!
         func state(_ tab: Tab) -> Int { tab.webView?.value(forKey: "_mediaMutedState") as? Int ?? -1 }
         func speaker(_ tab: Tab) -> StripButton? { see.item(tab).speaker }
         _ = await js(pinned, Self.hum)
