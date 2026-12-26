@@ -13,6 +13,8 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     let omnibox: Omnibox
     let area = PageArea()
     let find = FindBar()
+    /// While one is being taken.
+    var shot: Screenshot?
     private let list: TabList
     private var all: [UInt64: Tab] = [:]
     private(set) var tabs: [Tab] = []
@@ -234,6 +236,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
 
     private func show(_ tab: Tab) {
+        shot?.end()
         let old = selected
         selected = tab
         omnibox.dismiss()
@@ -429,6 +432,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     // MARK: Window
 
     func windowWillClose(_ notification: Notification) {
+        shot?.end()
         saving?.cancel()
         session.downloads.onChange[id] = nil
         session.updater?.onChange[id] = nil
@@ -603,6 +607,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let can = canShoot(item.action) { return can }
         let view = selected?.webView
         switch item.action {
         case #selector(findInPage), #selector(findNext), #selector(findPrevious): return view != nil && selected?.trouble == nil
