@@ -2803,7 +2803,7 @@ final class Checks {
         expect(tab.webView === view && view?.window === other.window && tab.process == process, "with the same web view")
         // Longer than it takes to put a closed tab to sleep, which this one was a moment ago.
         try? await Task.sleep(for: .seconds(1))
-        expect(await js(tab, "return window.old") as? Int == 7 && tab.sound == .playing && view?.window === other.window, "the page goes on as it was, with its sound")
+        expect(await js(tab, "return window.old") as? Int == 7 && tab.sound == .playing && view?.window === other.window, "the page goes on as it was, with its sound: \(tab.sound), \(await js(tab, "return window.old + ' ' + window.c.state") ?? "nothing")")
         await picture(other, "81-moved")
         expect(off(other.menu(for: tab)).contains("Move Tab to New Window"), "alone there, it cannot move again")
         expect(!window.closedTabs.contains(tab) && (window.reopenTab(nil), window.tabs.contains(tab)).1 == false, "and does not count as closed")
