@@ -29,11 +29,12 @@
 | Open new tabs next to the current one, optional | Same | 1 |
 | Hibernate a tab, or all others, from its menu | "Sleep Tab" and "Sleep Other Tabs", with our snapshots on return ([03](03-tab-sleep-and-snapshots.md)) | 1 |
 | Restored tabs load only when opened | Same; they start as sleeping tabs | 1 |
-| Copy URL from the tab menu and with a shortcut; close tabs to the left; mute | Done 2026-12-26. Muting a site lasts until the app quits. A speaker in the tab shows sound, and a click mutes it (WebKit's private `_setPageMuted:`; without it there is none of this) | 1 |
+| Copy URL from the tab menu and with a shortcut; close tabs to the left; mute | Done 2026-12-26. Muting a site is kept, as is all that is chosen for a site. A speaker in the tab shows sound, and a click mutes it (WebKit's private `_setPageMuted:`; without it there is none of this) | 1 |
 | Move a tab to a new window | Done 2026-12-26, with its web view, so nothing is loaded again and sound goes on | 1 |
 | Pinned tabs that are the same in every window, survive closing, and remember their home address; links to other sites open outside the pin | Same | 2 |
 | Tabs slide when they open, close and move | Done 2026-12-26, without ever holding up a key press ([02](02-instant-new-tab.md)). A ring turns in a tab while its page loads | 1 |
-| Pointing at a tab shows its name and address, and its memory | Done 2026-12-26 (`TabCard.swift`): name, address, whether it sleeps, loads or plays sound, memory, and how much of one processor core it keeps busy. The first one takes 0.45 s, the next ones none. Pages of one site often share a process, and then the numbers are for all of them, which the card says | 1 |
+| Pointing at a tab shows its name and address, and its memory | Done 2026-12-26 (`TabCard.swift`): name, address, whether it sleeps, loads or plays sound, memory, and how the page looks: as it was left, or painted for the card if the tab is loaded and nobody has seen it (a sleeping one is never woken for that). The processor is only mentioned when the page kept at least 15% of a core busy in two measurements in a row, 5 seconds each (`Meter.swift`). The first one takes 0.45 s, the next ones none. Pages of one site often share a process, and then the numbers are for all of them, which the card says | 1 |
+| Site settings at the start of the address field | Done 2026-12-27 (`SitePanel.swift`, `SiteChoices.swift`): the connection and its certificate, permissions, zoom, sound, what the page uses and which hosts it was loaded from. Choices are kept per profile and site (host and port) in the core; private windows keep none. Only what WebKit leaves to an app is offered: no notifications, and location from macOS 27 | 1 |
 | Tab groups | Already an idea. Safari's become bookmark folders until then | 3 |
 | Split view: two pages side by side, shown as two half-width tabs | Wanted, low priority. Tear-off covers it until then | after 3 |
 
