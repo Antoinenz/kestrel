@@ -172,6 +172,15 @@ impl Storage {
         self.disk.run(move |store| store.forget_window(id));
     }
 
+    /// A text that the app keeps under a name.
+    pub fn note(&self, name: &str) -> Option<String> {
+        self.reader().note(name).ok().flatten()
+    }
+
+    pub fn set_note(&self, name: String, text: Option<String>) {
+        self.disk.run(move |store| store.set_note(&name, text.as_deref()));
+    }
+
     /// What the web engine needs to bring the tab back. The tab has to be in a saved window.
     pub fn save_state(&self, tab: u64, data: Vec<u8>) {
         self.disk.run(move |store| store.save_state(tab.cast_signed(), &data));
