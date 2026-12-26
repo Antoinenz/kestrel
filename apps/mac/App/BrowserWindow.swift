@@ -296,7 +296,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if let picture = tab.picture { Task { await picture.unpack() } }
         guard tab.isAsleep, tab.trouble == nil, tab !== selected else { return }
         for other in tabs where other !== tab && other !== selected && !other.isReady { other.cancelWake() }
-        tab.wake()
+        tab.wake(isAhead: true)
         if let view = tab.webView { area.hideBehind(view) }
         strip.reload()
     }

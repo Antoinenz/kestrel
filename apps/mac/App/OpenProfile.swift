@@ -146,6 +146,10 @@ final class OpenProfile {
 private final class PageWatcher: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let tab = message.webView?.navigationDelegate as? Tab else { return }
-        if message.body as? Int == 0 { tab.typedInFrame = true } else { tab.touched() }
+        switch message.body as? Int {
+        case 0: tab.typedInFrame = true
+        case 2: tab.hasMedia = true
+        default: tab.touched()
+        }
     }
 }

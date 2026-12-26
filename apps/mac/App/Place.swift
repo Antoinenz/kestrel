@@ -37,6 +37,8 @@ struct Place: Codable {
       changed();
     }, true);
     if (window === top) addEventListener('scrollend', changed, true);
+    // Only video and sound tell that they start to load.
+    addEventListener('loadstart', () => tell(2), {capture: true, once: true});
     """
     nonisolated private static let tools = """
     const frame = () => new Promise(r => requestAnimationFrame(r));

@@ -268,6 +268,7 @@ final class Tab: NSObject {
     }()
 
     func drop() {
+        (isHeld, hasMedia) = (false, false)
         watch?.cancel()
         deadline?.cancel()
         (observers, ear, isHeard) = ([], nil, false)
@@ -281,8 +282,14 @@ final class Tab: NSObject {
         owner?.tabChanged(self)
     }
 
-    /// Starts loading the page again. It is not shown until `isReady`.
-    func wake() {
+    /// Woken because the pointer rests on its tab. What plays waits until the user goes to it.
+    private var isHeld = false
+    /// The page has something that can play.
+    var hasMedia = false
+
+    /// Starts loading the page again. It is not shown until `isReady`. `isAhead`, before anyone has asked for it.
+    func wake(isAhead: Bool = false) {
+        if !isAhead { letPlay() }
         guard webView == nil, trouble == nil, let owner, var page = saved else { return }
         if isOnDisk {
             isOnDisk = false
@@ -293,6 +300,11 @@ final class Tab: NSObject {
         visited = page.url
         let view = owner.webView(for: page.url)
         attach(view)
+        // Before it loads, or a video is off in the first moment.
+        if isAhead {
+            isHeld = true
+            view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        }
         if let session = page.session { view.interactionState = session }
         // One that was kept ready has a blank page, and so an address.
         if page.session == nil || view.url == nil { load(page.url, in: view) }
@@ -301,6 +313,13 @@ final class Tab: NSObject {
     }
     private func load(_ url: URL, in view: WKWebView) {
         if url.isFileURL { view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { view.load(URLRequest(url: url)) }
+    }
+
+    private func letPlay() {
+        guard isHeld else { return }
+        isHeld = false
+        // What was refused does not try again. Woken anew, such a page behaves as any other.
+        if !hasMedia { webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil) } else if saved == nil { sleep() } else { drop() }
     }
 
     /// Back to sleep when a wake turns out not to be needed.
@@ -345,7 +364,7 @@ final class Tab: NSObject {
     // MARK: What WebKit tells
 
     func committed(_ view: WKWebView) {
-        (hasTyped, typedInFrame, isDocument) = (false, false, nextIsDocument)
+        (hasTyped, typedInFrame, isDocument, hasMedia) = (false, false, nextIsDocument, false)
         (dialogs, isMuzzled) = (0, false)
         servers = [:]
         // It may be at another site now.
