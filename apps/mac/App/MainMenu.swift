@@ -64,7 +64,7 @@ enum MainMenu {
             Command.source.item, Command.inspector.item,
         ])
         let history = live(String(localized: "History")) {
-            [Command.history.item, Command.reopenTab.item] + (AppDelegate.shared?.front?.historyItems ?? []) + [.separator(), Command.deleteData.item]
+            [Command.history.item, Command.reopenTab.item, Command.restoreSession.item] + (AppDelegate.shared?.front?.historyItems ?? []) + [.separator(), Command.deleteData.item]
         }
         let bookmarks = live(String(localized: "Bookmarks")) {
             [Command.bookmark.item, Command.bookmarks.item] + (AppDelegate.shared?.front?.bookmarkItems ?? [])

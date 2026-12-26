@@ -15,6 +15,11 @@ final class Session {
     private weak var privateProfile: OpenProfile?
     private var nextTab: UInt64
     private var nextWindow: Int64 = 1
+    /// Windows with nothing but pinned tabs, by profile. They wait for the next window of that profile.
+    private var parked: [Int64: SavedWindow] = [:]
+    /// What was open the last time, for History > Restore Last Session.
+    private(set) var lastSession: [PastWindow] = []
+    private var closedLately: [(at: ContinuousClock.Instant, window: PastWindow)] = []
 
     init(folder: URL, updater: Updater? = nil, server: URL? = nil) throws {
         (self.folder, self.updater) = (folder, updater)
@@ -25,6 +30,15 @@ final class Session {
         syncer = Syncer(storage: storage, folder: folder, server: server)
         syncer.onChange = { [weak self] in self?.show(fromElsewhere: $0) }
         profiles.onChange = { [weak self] in self?.windows.forEach { $0.showProfile() } }
+        // Read before anything is written.
+        let saved = (try? storage.windows()) ?? []
+        nextWindow = (saved.map(\.id).max() ?? 0) + 1
+        // Only one that was parked has no tab selected.
+        for window in saved where window.selected == nil && !window.tabs.isEmpty { parked[window.profile] = window }
+        lastSession = saved.filter { $0.selected != nil }.compactMap(PastWindow.init)
+        if lastSession.isEmpty, let text = storage.note(name: "lastSession") {
+            lastSession = (try? JSONDecoder().decode([PastWindow].self, from: Data(text.utf8))) ?? []
+        }
     }
     static let isCheck = CommandLine.arguments.contains { $0.hasPrefix("--check") }
 
@@ -89,17 +103,29 @@ final class Session {
         for window in windows where window.profile.id == info.id { window.window.close() }
         used.removeValue(forKey: info.id)?.extensions?.stop()
         if last == info.id { last = nil }
+        // Not even its pinned tabs.
+        if let left = parked.removeValue(forKey: info.id) { storage.forgetWindow(id: left.id) }
     }
 
     // MARK: Windows
 
-    /// For starting without the windows from the last time.
-    func forgetWindows() { for saved in (try? storage.windows()) ?? [] { storage.forgetWindow(id: saved.id) } }
+    /// For starting without the windows from the last time. Pinned tabs stay.
+    func forgetWindows() {
+        for (profile, windows) in Dictionary(grouping: (try? storage.windows()) ?? [], by: \.profile) {
+            var seen = Set<String>()
+            let pinned = windows.flatMap(\.tabs).filter { $0.pinned && !$0.url.isEmpty && seen.insert($0.url).inserted }
+            if !pinned.isEmpty { park(SavedWindow(id: windows[0].id, profile: profile, selected: nil, tabs: pinned)) }
+            for window in windows.dropFirst(pinned.isEmpty ? 0 : 1) { storage.forgetWindow(id: window.id) }
+        }
+    }
+    private func park(_ window: SavedWindow) {
+        storage.saveWindow(window: window)
+        parked[window.profile] = window
+    }
 
     /// The windows from the last time. False if there were none.
     func restore() -> Bool {
-        for saved in (try? storage.windows()) ?? [] where !saved.tabs.isEmpty {
-            nextWindow = max(nextWindow, saved.id + 1)
+        for saved in (try? storage.windows()) ?? [] where !saved.tabs.isEmpty && saved.selected != nil {
             add(BrowserWindow(id: saved.id, session: self, profile: profile(profiles[saved.profile] ?? profiles.all[0]), saved: saved))
         }
         return !windows.isEmpty
@@ -126,6 +152,11 @@ final class Session {
         if !new.window.setFrameUsingName("Browser") { new.window.center() }
         if let front = front?.window { new.window.cascadeTopLeft(from: front.cascadeTopLeft(from: .zero)) }
         windows.append(new)
+        // The first window of a profile gets its pinned tabs back.
+        if let id = new.profile.id, let left = parked.removeValue(forKey: id) {
+            new.take(left.tabs)
+            storage.forgetWindow(id: left.id)
+        }
         if Self.isCheck { new.window.orderBack(nil) } else { new.window.makeKeyAndOrderFront(nil) }
         return new
     }
@@ -156,10 +187,52 @@ final class Session {
     func remember(_ window: NSWindow) {
         if !Self.isCheck, window.isVisible, !window.styleMask.contains(.fullScreen) { window.saveFrame(usingName: "Browser") }
     }
-    func closed(_ window: BrowserWindow) {
+    /// `last` is what the window held.
+    func closed(_ window: BrowserWindow, as last: SavedWindow) {
         windows.removeAll { $0 === window }
         // While quitting, AppKit closes the windows too.
-        if window.profile.id != nil, !isFinished { storage.forgetWindow(id: window.id) }
+        guard let profile = window.profile.id, !isFinished else { return }
+        record(last)
+        // Pinned tabs stay, even when their window is closed.
+        let pinned = last.tabs.filter { $0.pinned && !$0.url.isEmpty }
+        if !pinned.isEmpty {
+            guard let other = front(of: profile) else { return park(SavedWindow(id: window.id, profile: profile, selected: nil, tabs: pinned)) }
+            other.take(pinned)
+        }
+        storage.forgetWindow(id: window.id)
+    }
+
+    // MARK: The last session
+
+    /// The windows that are closed one after the other, until no page is left open, are what was open last.
+    private func record(_ window: SavedWindow) {
+        guard let past = PastWindow(window) else { return }
+        let now = ContinuousClock.now
+        closedLately = closedLately.filter { now - $0.at < .seconds(60) } + [(now, past)]
+        guard !windows.contains(where: { $0.profile.id != nil && $0.tabs.contains { $0.url != nil } }) else { return }
+        lastSession = closedLately.map(\.window)
+        storage.setNote(name: "lastSession", text: (try? JSONEncoder().encode(lastSession)).map { String(decoding: $0, as: UTF8.self) })
+    }
+
+    /// Whether any of it is not open now.
+    var canRestoreLastSession: Bool {
+        lastSession.contains { past in
+            guard profiles[past.profile] != nil else { return false }
+            let open = Set(windows.filter { $0.profile.id == past.profile }.flatMap(\.tabs).compactMap { $0.url?.absoluteString })
+            return past.pages.contains { !open.contains($0.url) }
+        }
+    }
+
+    /// Opens it beside what is open now, without what is there already. The tabs arrive asleep.
+    func restoreLastSession() {
+        let before = windows
+        for past in lastSession {
+            guard let info = profiles[past.profile] else { continue }
+            _ = open([TabGroup(name: "", tabs: past.pages.map { OtherTab(url: $0.url, title: $0.title, pinned: $0.pinned) })], in: info)
+        }
+        // A window with nothing in it but pinned tabs is in the way now. The new one takes them.
+        let new = Set(windows.filter { window in !before.contains { $0 === window } }.compactMap(\.profile.id))
+        for window in before where window.profile.id.map(new.contains) == true && window.tabs.allSatisfy({ $0.isPinned || $0.url == nil }) { window.window.close() }
     }
 
     /// Writes everything down. The windows stay as they are, but their pages may be gone from them.
@@ -169,4 +242,17 @@ final class Session {
         storage.flush()
     }
     private var isFinished = false
+}
+
+/// A window as it can be opened again: only where its tabs were.
+struct PastWindow: Codable {
+    struct Page: Codable { let url, title: String, pinned: Bool }
+    let profile: Int64
+    let pages: [Page]
+    /// None, if there was no page in it.
+    init?(_ window: SavedWindow) {
+        pages = window.tabs.filter { !$0.url.isEmpty }.map { Page(url: $0.url, title: $0.title, pinned: $0.pinned) }
+        profile = window.profile
+        if pages.isEmpty { return nil }
+    }
 }

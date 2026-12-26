@@ -42,7 +42,7 @@ extension BrowserWindow {
 
     private var windowItems: [NSMenuItem] { [Command.newTab, .newWindow, .newPrivateWindow].map { $0.item(for: self) } }
     private var libraryItems: [NSMenuItem] {
-        [.holder(String(localized: "History"), "clock", NSMenu([Command.history.item(for: self), Command.reopenTab.item(for: self)] + historyItems)),
+        [.holder(String(localized: "History"), "clock", NSMenu([Command.history.item(for: self), Command.reopenTab.item(for: self), Command.restoreSession.item(for: self)] + historyItems)),
          .holder(String(localized: "Downloads"), "arrow.down.circle", session.downloads.menu()),
          .holder(String(localized: "Bookmarks"), "star", NSMenu([Command.bookmark.item(for: self), Command.bookmarks.item(for: self)] + bookmarkItems)),
          Command.extensions.item(for: self)]

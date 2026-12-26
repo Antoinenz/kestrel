@@ -74,7 +74,8 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             all[tab.id] = guest?.tab ?? Tab(id: tab.id, owner: self, url: URL(string: tab.url), title: tab.title, pinned: tab.pinned, idle: now - Double(tab.lastSeen))
         }
         guest?.tab.owner = self
-        if all.isEmpty { newTab(nil) } else { follow(guest) }
+        // Nothing selected: these are the pinned tabs of a window that was closed.
+        if all.isEmpty || guest == nil && saved?.selected == nil { newTab(nil) } else { follow(guest) }
     }
 
     private func focusPage() { if let view = selected?.webView { window.makeFirstResponder(view) } }
@@ -152,6 +153,19 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         list.pin(id: tab.id, pinned: pinned)
         follow()
     }
+    /// The pinned tabs of a window that is gone. They arrive asleep.
+    func take(_ pinned: [SavedTab]) {
+        var here = Set(tabs.filter(\.isPinned).compactMap { $0.url?.absoluteString })
+        let now = Date.now.timeIntervalSince1970
+        for tab in pinned where here.insert(tab.url).inserted {
+            all[tab.id] = Tab(id: tab.id, owner: self, url: URL(string: tab.url), title: tab.title, pinned: true, idle: now - Double(tab.lastSeen))
+            list.open(id: tab.id, from: nil, select: false)
+            list.pin(id: tab.id, pinned: true)
+        }
+        follow()
+        // At once, before the window they were in is forgotten with them.
+        save()
+    }
 
     /// The page comes along as it is, so what plays goes on playing.
     @discardableResult func moveToNewWindow(_ tab: Tab) -> BrowserWindow? {
@@ -176,7 +190,11 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
     func close(_ tab: Tab) {
         guard tabs.contains(tab) else { return }
-        if tabs.count == 1 { return window.performClose(nil) }
+        // Closed for good, if it was pinned.
+        if tabs.count == 1 {
+            tab.isPinned = false
+            return window.performClose(nil)
+        }
         list.close(id: tab.id)
         follow()
         guard tab.url != nil else {
@@ -418,11 +436,12 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             for tab in tabs { extensions.didCloseTab(tab, windowIsClosing: true) }
             extensions.didCloseWindow(self)
         }
+        let last = saved(tabs.filter { $0.url?.scheme != PageSource.scheme }, selected: selected)
         for tab in all.values { tab.drop() }
         (all, tabs, selected) = ([:], [], nil)
         // AppKit can keep the window for a moment longer than this object, and must not lay out views that need it.
         window.contentView = NSView()
-        session.closed(self)
+        session.closed(self, as: last)
     }
     func windowDidResignKey(_ notification: Notification) { bar.needsLayout = true }
     func windowDidBecomeKey(_ notification: Notification) {

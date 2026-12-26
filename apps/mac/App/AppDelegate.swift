@@ -167,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item.state = Settings.showsWholeAddress ? .on : .off
             return true
         case #selector(checkForUpdates): return updater != nil
+        case #selector(restoreLastSession): return session?.canRestoreLastSession == true
         default: return true
         }
     }
@@ -227,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
     @objc func showHistory(_ sender: Any?) { showLibrary(.history, String(localized: "History")) }
+    @objc func restoreLastSession(_ sender: Any?) { session.restoreLastSession() }
     @objc func showBookmarks(_ sender: Any?) { showLibrary(.bookmarks, String(localized: "Bookmarks")) }
     private func showLibrary(_ kind: LibraryView.Kind, _ title: String) {
         // Private windows have no history to show.
