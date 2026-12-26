@@ -94,7 +94,7 @@ final class Toolbar: NSView {
         }
         needsLayout = true
     }
-    func button(for id: String) -> NSView { [own.first { $0.id == id }?.button, extensions].compactMap(\.self).first { !$0.isHidden && $0.frame.width > 0 } ?? more }
+    func button(for id: String) -> NSView { [own.first { $0.id == id }?.button, extensions].compactMap(\.self).first { !$0.isHidden && !missing.contains($0) } ?? more }
     @objc private func useExtension(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue, let button = sender as? ExtensionButton else { return }
         // A second click closes the popup. The press has often closed it already, as any click beside it does.
@@ -154,6 +154,8 @@ final class Toolbar: NSView {
 
     // MARK: Layout
 
+    /// Buttons there is no room for.
+    private var missing: [NSView] = []
     /// The least room for the address and the tabs together.
     private static let least: CGFloat = 260
 
@@ -173,7 +175,7 @@ final class Toolbar: NSView {
         let trailing = ([more, update, profile, downloads, extensions] + own.reversed().map(\.button)).filter { !$0.isHidden }
         func width(_ view: NSView) -> CGFloat { view === update ? update.intrinsicContentSize.width + 20 : row }
         // Beside the tabs there may be too little room for all buttons. Those go first that can be reached in another way.
-        var missing: [NSView] = []
+        missing = []
         if hasTabs {
             var room = bounds.width - step * 3 - 6 - trailing.reduce(0) { $0 + width($1) + 2 }
             for view in own.reversed().map(\.button) + (forward.isEnabled ? [] : [forward]) + [extensions, profile, forward] where room < Self.least {
