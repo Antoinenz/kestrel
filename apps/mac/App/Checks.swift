@@ -2852,7 +2852,7 @@ final class Checks {
 
     private func sessions() async {
         AppDelegate.shared!.useForChecks(session)
-        holdSign()
+        await holdSign()
         var window = session.newWindow()
         await load("player", "Player", in: window)
         let player = window.selected!
@@ -2931,20 +2931,15 @@ final class Checks {
     }
 
     /// Drawn into a picture, and never put on the screen.
-    private func holdSign() {
+    private func holdSign() async {
         let sign = HoldSign(over: nil), screen = NSScreen.main!.frame, down = (screen.maxY - sign.frame.midY) / screen.height
         expect(down > 0.25 && down < 0.33 && abs(sign.frame.midX - screen.midX) < 1, "the sign to hold ⌘Q is high on the screen, \(down) of the way down")
         let view = sign.contentView!, label = view.subviews[0]
         expect(abs(label.frame.midY - view.bounds.midY) <= 1 && abs(label.frame.midX - view.bounds.midX) <= 1, "with its words in the middle of it")
-        view.layoutSubtreeIfNeeded()
-        let (width, height) = (Int(view.bounds.width) * 2, Int(view.bounds.height) * 2)
-        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.scaleBy(x: 2, y: 2)
-        view.displayIfNeeded()
-        view.layer!.render(in: context)
-        if let path = ProcessInfo.processInfo.environment["CHECK_PICTURES"] {
-            try? NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(filePath: path).appending(path: "88-hold-to-quit.png"))
-        }
+        // Shown for a moment, without the keyboard: a layer drawn by hand leaves the words out.
+        sign.show()
+        await picture(sign, "88-hold-to-quit")
+        sign.close()
     }
 
     private func sound() async {
