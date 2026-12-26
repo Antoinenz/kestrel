@@ -171,6 +171,8 @@ extension BrowserWindow {
         // While somebody types, there is something else in the place of the button.
         omnibox.dismiss()
         guard let panel = SitePanel(self) else { return }
+        // The panel hangs on a button, which hidden bars have taken away.
+        root?.showBars()
         window.layoutIfNeeded()
         (sitePanel, siteButton.isOpen) = (panel, true)
         panel.show(from: siteButton)

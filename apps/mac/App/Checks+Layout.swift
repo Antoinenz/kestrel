@@ -171,6 +171,10 @@ extension Checks {
             expect(root.showsBars && window.window.firstResponder === window.omnibox.field.currentEditor(), "\(name): so it is with a new tab")
             window.close(window.selected!)
             await until("\(name): which closes again") { isBare() && window.window.firstResponder === window.selected!.webView }
+            window.showSite(nil)
+            expect(root.showsBars && window.sitePanel != nil && box(window).minY >= Look.gap, "\(name): the panel about the site brings them, to hang on")
+            window.sitePanel?.close()
+            await until("\(name): and they leave after it") { isBare() }
             if name == "side" {
                 go(1, 400)
                 await rest(0.4)
