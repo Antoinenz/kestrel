@@ -59,7 +59,7 @@ private struct ExtensionsList: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(height: 270)
+            .frame(height: 320)
             Text("Extensions made for Safari work here. Private windows use only those you allow there.").font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("More in the App Store…") { NSWorkspace.shared.open(URL(string: "macappstore://apps.apple.com/story/id1377753262")!) }
@@ -105,7 +105,7 @@ private struct ExtensionsList: View {
             }
             if let trouble = extensions.troubles[row.id] { Label(trouble, systemImage: "exclamationmark.triangle").font(.callout) }
             if let text = detail?.displayDescription, !text.isEmpty { Text(text).lineLimit(3) }
-            if let detail { Text(Extensions.explain(detail.requestedPermissions, detail.allRequestedMatchPatterns)).font(.callout).foregroundStyle(.secondary) }
+            if let detail { Text(Extensions.explain(detail.requestedPermissions, detail.allRequestedMatchPatterns)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
             if let known = row.known {
                 Toggle("Show in the toolbar", isOn: Binding { known.isInToolbar } set: { extensions.setInToolbar(row.id, $0) }).disabled(!known.isOn)
