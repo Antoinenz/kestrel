@@ -2144,7 +2144,8 @@ final class Checks {
         expect(form.step == .done && laptop.email != nil, "the right one does")
         let there = other.newWindow().profile.core
         await until("bookmarks and history are there") { there.isBookmarked(url: "https://kea.example/") && there.recentPages(text: "kea", limit: 9).count == 1 }
-        expect(other.profiles.all.map(\.name) == ["Kererū"] && other.profiles.all[0].shade == .green, "the profile has its name and colour")
+        // Profiles can arrive a moment after what is in them.
+        await until("the profile has its name and colour") { other.profiles.all.map(\.name) == ["Kererū"] && other.profiles.all[0].shade == .green }
         window.go(to: site.appending(path: "article"))
         await until("a page loads") { window.selected?.title == "Article" }
         let url = window.selected!.url!.absoluteString
