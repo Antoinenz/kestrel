@@ -49,6 +49,7 @@ final class Checks {
             case "--check-site": await checks.sitePanel()
             case "--check-servers": await checks.servers()
             case "--check-buttons": await checks.buttonMenus()
+            case "--check-cache": await checks.caching()
             case "--check-tabs": await checks.tabMenus()
             case "--check-sound": await checks.sound()
             case "--check-session": await checks.sessions()
@@ -3390,6 +3391,8 @@ enum TestSite {
     static var files: [String: Data] = [:]
     /// How often each was asked for.
     static var asked: [String: Int] = [:]
+    /// What each says about being kept, if not the usual.
+    static var rules: [String: String] = [:]
     static let look = "<style>body{font:16px system-ui;margin:0 auto;max-width:900px;padding:20px} .b{height:160px;border-radius:12px;margin:20px 0}</style>"
     static func blocks(_ n: Int) -> String {
         (0..<n).map { "<h2>Part \($0)</h2><p>\(String(repeating: "Some words about part \($0). ", count: 25))</p><div class=b style='background:hsl(\($0 * 47 % 360) 70% 55%)'></div>" }.joined()
@@ -3432,7 +3435,7 @@ enum TestSite {
                         return
                     }
                     let body = pages[path].map { Data($0.utf8) } ?? files[path], extra = path == "/notes" ? "Content-Disposition: attachment; filename=notes.txt\r\n" : ""
-                    let head = "HTTP/1.1 \(body == nil ? "404 Not Found" : "200 OK")\r\n\(extra)Content-Type: text/html; charset=utf-8\r\nContent-Length: \(body?.count ?? 0)\r\nCache-Control: \(path == "/kept.js" ? "max-age=9999" : "no-store")\r\nConnection: close\r\n\r\n"
+                    let head = "HTTP/1.1 \(body == nil ? "404 Not Found" : "200 OK")\r\n\(extra)Content-Type: text/html; charset=utf-8\r\nContent-Length: \(body?.count ?? 0)\r\nCache-Control: \(rules[path] ?? (path == "/kept.js" ? "max-age=9999" : "no-store"))\r\nConnection: close\r\n\r\n"
                     let all = Data(head.utf8) + (body ?? Data())
                     guard path == "/slow" else { return c.send(content: all, completion: .contentProcessed { _ in c.cancel() }) }
                     // Half now, half later.
