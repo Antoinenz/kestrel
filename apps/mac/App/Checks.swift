@@ -1857,7 +1857,7 @@ final class Checks {
         let row = see.item(window.tabs[2]), y = row.frame.minY
         window.close(window.tabs[1])
         see.settle()
-        expect(row.frame.minY == y - 32 && row.layer!.animation(forKey: "position") != nil, "the rows below a closed one move up")
+        expect(row.frame.minY == y - 33 && row.layer!.animation(forKey: "position") != nil, "the rows below a closed one move up")
         await see.rest()
         for _ in 0..<40 { window.newTab(nil) }
         window.open(URLRequest(url: site.appending(path: "slow")), from: window.tabs[1], select: false)
