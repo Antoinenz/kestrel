@@ -10,7 +10,11 @@ enum Trail {
     /// Domain and number of an error. Its text can name a site or a file.
     static func add(_ what: StaticString, _ error: any Error) { put("\(what): \((error as NSError).domain) \((error as NSError).code)") }
     /// A button or a menu item, by the name of the method it calls.
-    static func add(action: Selector) { put(NSStringFromSelector(action).split(separator: ":").first.map(String.init) ?? "") }
+    static func add(action: Selector) {
+        let name = NSStringFromSelector(action).split(separator: ":").first.map(String.init) ?? ""
+        // AppKit's own, such as the one that opens a submenu.
+        if !name.isEmpty, !name.hasPrefix("_"), name != "menuAction", name != "submenuAction" { put(name) }
+    }
     /// A menu item that has no method of its own, by its place in the code.
     static func add(file: StaticString, line: UInt) { put("menu item \("\(file)".split(separator: "/").last?.dropLast(6) ?? "") \(line)") }
 

@@ -2698,8 +2698,10 @@ final class Checks {
         window.go(to: site.appending(path: "article"))
         await until("a page loads") { window.selected?.title == "Article" && window.selected?.isLoading == false }
         // As with a click, a key and a menu item without a method of its own.
-        NSApp.sendAction(#selector(BrowserWindow.zoomIn), to: window, from: nil)
-        NSApp.sendAction(#selector(BrowserWindow.zoomIn), to: window, from: nil)
+        NSApp.sendAction(#selector(BrowserWindow.zoomIn), to: window, from: NSButton())
+        NSApp.sendAction(#selector(BrowserWindow.zoomIn), to: window, from: NSMenuItem())
+        // And as AppKit does with much of its own.
+        NSApp.sendAction(#selector(BrowserWindow.zoomOut), to: window, from: nil)
         let secret = NSMenuItem.action("Kererū at rossi.nz") {}
         NSApp.sendAction(secret.action!, to: secret.target, from: secret)
         window.selected!.failed(NSError(domain: NSURLErrorDomain, code: -1003, userInfo: [NSLocalizedDescriptionKey: "kererū.example was not found"]), at: site)
