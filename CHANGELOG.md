@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0
+
+### New
+
+- Downloads have a proper list on their button: how far each one is, how fast and how long it will take, cancel and try again. Drag a file out of it, or right-click a line to open, show in Finder, copy the link or move to the trash
+- The download button fills as files arrive, and lights up when something new is there
+
+### Fixed
+
+- Clicking from one menu button to another should open the menu you clicked, not the one before
+- Buttons no longer stay highlighted after the pointer has left them
+- No more white ring around the picture of your Mac account
+- A server you trusted by hand is now described as "Encrypted, untrusted certificate"
+- Reports about problems list what you clicked, without the noise from macOS
+
 ## 0.9.0
 
 ### New
