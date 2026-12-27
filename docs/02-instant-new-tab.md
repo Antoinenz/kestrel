@@ -38,6 +38,8 @@ As Safari does with its top hit: while the address field completes to a site fro
 
 **Searches** too, once three letters or more have been typed and the typing pauses for 350 ms, or when a suggestion is chosen with the arrows. Only where the search engine gets the words while they are typed anyway, for its suggestions, and never for what a bang sends elsewhere.
 
+**Links:** when the pointer rests on one that leads to another server, the browser connects to it. Nothing is asked for.
+
 Each has a switch in Settings, Search, and none happens in a private window.
 
 What connecting ahead is worth, the time until the page starts to arrive, in this browser on a home connection (four loads each, 2026-12-27):

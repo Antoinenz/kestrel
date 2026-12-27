@@ -496,6 +496,19 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if page.responds(to: connect) { page.perform(connect, with: url) }
     }
 
+    private var reaching: Task<Void, Never>?
+    /// Once the pointer rests on a link, the browser connects to where it leads, so that a click only waits for the page.
+    func reach(_ link: URL?, from page: WKWebView) {
+        reaching?.cancel()
+        // To the page's own server there is a connection already.
+        guard let link, Settings.preconnectsLinks, !isPrivate, link.scheme == "https" || link.scheme == "http",
+              link.host() != page.url?.host() || link.port != page.url?.port else { return }
+        reaching = Task { [weak page] in
+            try? await Task.sleep(for: .milliseconds(60))
+            if !Task.isCancelled, let page { Self.connect(page, to: link) }
+        }
+    }
+
     // MARK: Saving
 
     func storedPage(of tab: Tab) -> SavedPage? { session.storage.state(tab: tab.id).flatMap(SavedPage.init) }

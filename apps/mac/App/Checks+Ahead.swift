@@ -135,6 +135,22 @@ extension Checks {
             expect(tab.ahead == nil && found() == 2, what)
             UserDefaults.standard.removeObject(forKey: key)
         }
+
+        // A link under the pointer
+        let elsewhere = URL(string: site.absoluteString.replacingOccurrences(of: "127.0.0.1", with: "localhost") + "/other")!
+        window.go(to: site.appending(path: "article"))
+        await until("a page loads") { window.selected?.title == "Article" && window.selected?.isLoading == false }
+        await settle()
+        let page = window.selected!.webView!, before = (TestSite.connections, TestSite.asked["/other"] ?? 0)
+        window.reach(elsewhere, from: page)
+        await settle()
+        expect(TestSite.connections > before.0 && TestSite.asked["/other"] ?? 0 == before.1, "connects to its server, and asks for nothing \(TestSite.connections - before.0)")
+        UserDefaults.standard.set(false, forKey: "preconnectsLinks")
+        let after = TestSite.connections
+        window.reach(elsewhere, from: page)
+        await settle()
+        expect(TestSite.connections == after, "which can be switched off")
+        UserDefaults.standard.removeObject(forKey: "preconnectsLinks")
         print(failures == 0 ? "All fine" : "\(failures) wrong")
     }
 }

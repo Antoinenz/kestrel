@@ -211,6 +211,7 @@ private struct SearchPage: View {
     @AppStorage("suggestsHistory") private var suggestsHistory = true
     @AppStorage("preloadsTopHit") private var preloads = true
     @AppStorage("preloadsSearches") private var preloadsSearches = true
+    @AppStorage("preconnectsLinks") private var preconnects = true
 
     var body: some View {
         Page {
@@ -234,6 +235,10 @@ private struct SearchPage: View {
                 Toggle("Load the site the address is completed to", isOn: $preloads).disabled(!suggestsHistory)
                 Toggle("Load search results when you pause typing", isOn: $preloadsSearches).disabled(!suggestsSearches)
                 Note("A new tab loads them out of sight, and other tabs connect ahead. The site or search engine notices, even if you then go elsewhere. Never in a private window.").padding(.leading, 20)
+            }
+            Choices("Before a click:") {
+                Toggle("Connect to a link’s site when the pointer is on it", isOn: $preconnects)
+                Note("The click then only waits for the page. That site sees your internet address, also if you don’t click. Never in a private window.").padding(.leading, 20)
             }
         }
         .onChange(of: [engine, address, suggestions]) {

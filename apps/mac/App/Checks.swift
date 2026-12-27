@@ -3410,6 +3410,8 @@ enum TestSite {
     static var asked: [String: Int] = [:]
     /// What each says about being kept, if not the usual.
     static var rules: [String: String] = [:]
+    /// How many times a connection was made, with or without anything asked over it.
+    static var connections = 0
     static let look = "<style>body{font:16px system-ui;margin:0 auto;max-width:900px;padding:20px} .b{height:160px;border-radius:12px;margin:20px 0}</style>"
     static func blocks(_ n: Int) -> String {
         (0..<n).map { "<h2>Part \($0)</h2><p>\(String(repeating: "Some words about part \($0). ", count: 25))</p><div class=b style='background:hsl(\($0 * 47 % 360) 70% 55%)'></div>" }.joined()
@@ -3435,6 +3437,7 @@ enum TestSite {
         let listener = try! NWListener(using: kind, on: .any)
         listener.newConnectionHandler = { c in
             c.start(queue: .main)
+            MainActor.assumeIsolated { connections += 1 }
             c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
                 MainActor.assumeIsolated {
                     let request = String(decoding: data ?? Data(), as: UTF8.self)

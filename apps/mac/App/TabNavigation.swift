@@ -137,7 +137,9 @@ extension Tab: WKUIDelegate {
     @objc(_webView:mouseDidMoveOverElement:withFlags:userInfo:)
     func pointer(in view: WKWebView, over element: NSObject, flags: NSEvent.ModifierFlags, info: Any?) {
         point(at: element)
-        if self === owner?.selected { owner?.area.showLink(pointed.link) }
+        guard self === owner?.selected else { return }
+        owner?.area.showLink(pointed.link)
+        owner?.reach(pointed.link, from: view)
     }
     /// A right click, also in a window that is not in front, where the pointer moves unnoticed.
     @objc(_webView:getContextMenuFromProposedMenu:forElement:userInfo:completionHandler:)

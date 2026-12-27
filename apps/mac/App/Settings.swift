@@ -8,7 +8,7 @@ enum Settings {
     /// Called once, before anything reads them.
     static func start() {
         UserDefaults.standard.register(defaults: [
-            "restoresTabs": true, "holdsToQuit": true, "caching": Caching.standard.rawValue, "preloadsTopHit": true, "preloadsSearches": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
+            "restoresTabs": true, "holdsToQuit": true, "caching": Caching.standard.rawValue, "preloadsTopHit": true, "preloadsSearches": true, "preconnectsLinks": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
             "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
@@ -19,6 +19,7 @@ enum Settings {
     static var preloads: Bool { UserDefaults.standard.bool(forKey: "preloadsTopHit") }
     /// Only where the search engine gets the words while they are typed anyway, for its suggestions.
     static var preloadsSearches: Bool { UserDefaults.standard.bool(forKey: "preloadsSearches") && suggestsSearches }
+    static var preconnectsLinks: Bool { UserDefaults.standard.bool(forKey: "preconnectsLinks") }
     static var caching: Caching { UserDefaults.standard.string(forKey: "caching").flatMap(Caching.init) ?? .standard }
 
     /// What it is called.
