@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+### New
+
+- In a new tab, the site the address field completes to starts loading before you press Return. Other tabs connect to it ahead. Switch it off in Settings, Search
+- A Storage page in Settings: see how much is saved from each site and delete it, and choose less, default or heavy caching. Heavy opens saved pages without asking the site, so they can be out of date until you reload
+
 ## 0.10.2
 
 ### Fixed
