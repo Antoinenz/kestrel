@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookThumbnailing
 import WebKit
 
 /// Files on their way to the Downloads folder, and those that have arrived since the app was opened.
@@ -7,6 +8,8 @@ import WebKit
         enum State: Equatable { case running, done, stopped, failed(String) }
         fileprivate(set) var state = State.running
         fileprivate(set) var file: URL?
+        /// What is in the file, if macOS can draw it. Only once it has arrived.
+        fileprivate(set) var preview: NSImage?
         /// Bytes so far, and how many there will be if the server says.
         fileprivate(set) var received: Int64 = 0
         fileprivate(set) var total: Int64 = 0
@@ -154,6 +157,11 @@ import WebKit
         (item.received, item.total) = (Int64(size), Int64(size))
         item.state = .done
         hasNews = true
+        let wanted = QLThumbnailGenerator.Request(fileAt: file, size: CGSize(width: 40, height: 40), scale: 2, representationTypes: .thumbnail)
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: wanted) { picture, _ in
+            guard let image = picture?.cgImage else { return }
+            Task { @MainActor in item.preview = NSImage(cgImage: image, size: NSSize(width: image.width / 2, height: image.height / 2)) }
+        }
         // The Downloads folder in the Dock bounces.
         DistributedNotificationCenter.default().post(name: Notification.Name("com.apple.DownloadFileFinished"), object: file.path)
         changed()

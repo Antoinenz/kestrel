@@ -58,6 +58,28 @@ extension Checks {
         expect(downloads.items.count == 2 && isThere("notes.txt"), "taking one off the list leaves the file")
         downloads.clear()
         expect(downloads.items.isEmpty && !button.isHidden, "a cleared list is still there while it is open")
+
+        // What a file looks like
+        window.window.makeFirstResponder(nil)
+        window.downloadsPanel?.close()
+        window.go(to: site.appending(path: "article"))
+        await until("a page is there") { window.selected?.title == "Article" && window.selected?.isLoading == false }
+        _ = await js(window.selected!, """
+            const c = document.createElement('canvas'); [c.width, c.height] = [320, 200];
+            const g = c.getContext('2d'); g.fillStyle = '#1565c0'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#ffca28'; g.fillRect(40, 40, 140, 120);
+            const a = document.createElement('a'); a.href = c.toDataURL(); a.download = 'photo.png'; document.body.append(a); a.click()
+            """)
+        await until("a picture that arrives is shown as it looks") { downloads.items.first?.preview != nil }
+        let shown = downloads.items.first?.preview?.size ?? .zero
+        expect(shown.width == 40 && shown.height == 25, "in its own shape: \(shown)")
+        DownloadsView.underPointer = "photo.png"
+        window.showDownloads(nil)
+        try? await Task.sleep(for: .milliseconds(700))
+        await picture(window, "96-downloads-preview")
+        DownloadsView.underPointer = nil
+        window.downloadsPanel?.close()
+        downloads.clear()
+        window.showDownloads(nil)
         try? await Task.sleep(for: .milliseconds(300))
         await picture(panel.window!, "96-downloads-empty")
         window.showDownloads(nil)

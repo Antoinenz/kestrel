@@ -82,6 +82,10 @@ extension BrowserWindow {
 struct DownloadsView: View {
     let panel: DownloadsPanel
     static let width: CGFloat = 360
+    #if DEBUG
+    /// The checks have no pointer of their own: the file with this name is shown as if it were under it.
+    static var underPointer: String?
+    #endif
     private static let row: CGFloat = 54
 
     var body: some View {
@@ -120,7 +124,7 @@ private struct DownloadRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(nsImage: icon).resizable().frame(width: 32, height: 32).opacity(item.state == .done && !isGone ? 1 : 0.5).accessibilityHidden(true)
+            picture.frame(width: 40, height: 40).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.name).lineLimit(1).truncationMode(.middle).strikethrough(isGone).foregroundStyle(isGone ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 Text(verbatim: detail).font(.caption).lineLimit(1).foregroundStyle(isBad ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)).monospacedDigit()
@@ -139,6 +143,9 @@ private struct DownloadRow: View {
         .contextMenu { menu }
         .help(item.state == .done && !isGone ? item.name : "")
         .accessibilityElement(children: .contain)
+        #if DEBUG
+        .onAppear { if item.name == DownloadsView.underPointer { isUnder = true } }
+        #endif
     }
 
     /// Where it comes near a corner of the list, it curves as that does.
@@ -148,6 +155,14 @@ private struct DownloadRow: View {
             ConcentricRectangle(corners: .concentric(minimum: 8), isUniform: false).fill(fill)
         } else {
             RoundedRectangle(cornerRadius: 8).fill(fill)
+        }
+    }
+
+    @ViewBuilder private var picture: some View {
+        if item.state == .done, !isGone, let preview = item.preview {
+            Image(nsImage: preview).resizable().scaledToFit().clipShape(.rect(cornerRadius: 4)).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator))
+        } else {
+            Image(nsImage: icon).resizable().frame(width: 34, height: 34).opacity(item.state == .done && !isGone ? 1 : 0.5)
         }
     }
 
