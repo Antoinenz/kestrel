@@ -177,7 +177,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
     var openTabs: () -> [Tab] = { [] }
     var onSwitch: ((UInt64) -> Void)?
     /// The site that Return would open, as soon as it is more than a guess. Nothing if there is none any more.
-    var onTop: ((URL?) -> Void)?
+    var onTop: ((URL?, _ isSearch: Bool) -> Void)?
     /// The user is done here and wants to be back in the page.
     var onLeave: (() -> Void)?
     let core: Core
@@ -423,7 +423,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)) where !rows.isEmpty:
             put(typed)
             dismiss()
-            onTop?(nil)
+            onTop?(nil, false)
         case #selector(NSResponder.cancelOperation(_:)): onLeave?()
         default: return false
         }
@@ -446,7 +446,19 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         rows = localRows(typed, completing: completing && isPlain)
         if completing, isPlain, let head = rows.first, head.kind == .site, head.detail.count > typed.count { put(head.detail, keeping: typed) }
         show()
-        onTop?(typed.count > 1 ? rows.first.flatMap { $0.kind == .site ? URL(string: $0.url) : nil } : nil)
+        offer()
+    }
+    /// What Return would open now, so that it can be made ready: a site the history knows, a page chosen from the list, or
+    /// the results of a search, once there is enough of it to be worth asking for. Not what a bang sends elsewhere.
+    private func offer() {
+        guard rows.indices.contains(choice), typed.count > 1 else { onTop?(nil, false); return }
+        let row = rows[choice], url = URL(string: row.url)
+        switch row.kind {
+        case .site: onTop?(url, false)
+        case .page where choice > 0: onTop?(url, false)
+        case .search where typed.count > 2 && row.url == core.searchUrl(text: row.text): onTop?(url, true)
+        default: onTop?(nil, false)
+        }
     }
     /// The rest is selected, so typing goes on as if it were not there.
     private func put(_ text: String, keeping typed: String? = nil) {
@@ -466,6 +478,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         case .search: put(row.text)
         }
         show()
+        offer()
     }
 
     func controlTextDidEndEditing(_ notification: Notification) { dismiss() }

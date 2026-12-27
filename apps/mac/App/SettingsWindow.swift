@@ -210,6 +210,7 @@ private struct SearchPage: View {
     @AppStorage("suggestsSearches") private var suggestsSearches = true
     @AppStorage("suggestsHistory") private var suggestsHistory = true
     @AppStorage("preloadsTopHit") private var preloads = true
+    @AppStorage("preloadsSearches") private var preloadsSearches = true
 
     var body: some View {
         Page {
@@ -231,7 +232,8 @@ private struct SearchPage: View {
             }
             Choices("Before Return:") {
                 Toggle("Load the site the address is completed to", isOn: $preloads).disabled(!suggestsHistory)
-                Note("A new tab loads it out of sight, and other tabs connect to it. The site notices, even if you then go elsewhere. Never in a private window.").padding(.leading, 20)
+                Toggle("Load search results when you pause typing", isOn: $preloadsSearches).disabled(!suggestsSearches)
+                Note("A new tab loads them out of sight, and other tabs connect ahead. The site or search engine notices, even if you then go elsewhere. Never in a private window.").padding(.leading, 20)
             }
         }
         .onChange(of: [engine, address, suggestions]) {

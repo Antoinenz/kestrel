@@ -34,7 +34,18 @@ This is a UI choice, not an engine limit. Since we own the UI, we can remove it.
 
 ## Loading before Return
 
-As Safari does with its top hit: while the address field completes to a site from the history, a new tab loads it out of sight (`Tab.loadAhead`). Return makes that web view the tab's page. A tab with a page only connects to the server (`_preconnectToServer:`), because another web view in its place would lose the way back. There is a switch in Settings, Search.
+As Safari does with its top hit: while the address field completes to a site from the history, a new tab loads it out of sight (`Tab.loadAhead`). Return makes that web view the tab's page. A tab with a page only connects to the server (`_preconnectToServer:`), because another web view in its place would lose the way back.
+
+**Searches** too, once three letters or more have been typed and the typing pauses for 350 ms, or when a suggestion is chosen with the arrows. Only where the search engine gets the words while they are typed anyway, for its suggestions, and never for what a bang sends elsewhere.
+
+Each has a switch in Settings, Search, and none happens in a private window.
+
+What connecting ahead is worth, the time until the page starts to arrive, in this browser on a home connection (four loads each, 2026-12-27):
+
+| | As it is | Connected ahead |
+| --- | --- | --- |
+| A Wikipedia article | 505 to 795 ms | 205 to 295 ms |
+| A Qwant results page | 1290 to 1395 ms | 665 to 730 ms |
 
 Until Return, the tab is as empty as before and nothing is visited. What matters here:
 

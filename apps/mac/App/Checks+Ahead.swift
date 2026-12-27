@@ -102,6 +102,39 @@ extension Checks {
         tab = await start("")
         await settle()
         expect(tab.ahead == nil, "and it can be switched off")
+
+        // A search, with a search engine of our own
+        UserDefaults.standard.register(defaults: ["searchEngine": "custom", "searchAddress": site.absoluteString + "/search?q=%s", "suggestionsAddress": ""])
+        Settings.chooseEngine()
+        session.followSettings()
+        TestSite.files["/search"] = Data("<title>Results</title><input autofocus>Found".utf8)
+        func found() -> Int { TestSite.asked["/search"] ?? 0 }
+        window.newTab(nil)
+        tab = window.selected!
+        type("ke")
+        await settle()
+        expect(tab.ahead == nil && found() == 0, "two letters send nothing")
+        type("a parrot")
+        await until("results load while typing pauses") { tab.ahead?.title == "Results" && tab.ahead?.isLoading == false }
+        expect(tab.webView == nil && window.window.firstResponder === editor && found() == 1, "out of sight, asked for once \(found())")
+        press(#selector(NSResponder.insertNewline))
+        await settle()
+        expect(tab.webView?.title == "Results" && found() == 1 && tab.url?.query() == "q=kea+parrot", "Return shows them without asking again \(found()) \(tab.url?.absoluteString ?? "")")
+        window.newTab(nil)
+        tab = window.selected!
+        for letter in "quick brown fox" { type(String(letter)); try? await Task.sleep(for: .milliseconds(60)) }
+        await until("loading ahead") { tab.ahead?.isLoading == false }
+        expect(found() == 2, "typing without a pause sends it once, at the end \(found())")
+        press(#selector(NSResponder.cancelOperation))
+        for (key, what) in [("preloadsSearches", "it can be switched off"), ("suggestsSearches", "and is off when the words are not sent while typing")] {
+            UserDefaults.standard.set(false, forKey: key)
+            window.newTab(nil)
+            tab = window.selected!
+            type("kakapo")
+            await settle()
+            expect(tab.ahead == nil && found() == 2, what)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         print(failures == 0 ? "All fine" : "\(failures) wrong")
     }
 }

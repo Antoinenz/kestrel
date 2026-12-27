@@ -63,7 +63,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         omnibox.onEdit = { [weak self, weak root] in
             if $0 { root?.showBars() } else { self?.preload(nil); root?.watchBars() }
         }
-        omnibox.onTop = { [weak self] in self?.preload($0) }
+        omnibox.onTop = { [weak self] in self?.preload($0, isSearch: $1) }
         window.delegate = self
         omnibox.onGo = { [weak self] url, inNewTab in
             guard let self else { return }
@@ -468,27 +468,32 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
     /// What Return would open is fetched before it is pressed. An empty tab loads all of it. One with a page only
     /// connects to the server, because another web view in its place would lose the way back.
-    func preload(_ url: URL?) {
+    func preload(_ url: URL?, isSearch: Bool = false) {
         guard url == nil || url != coming?.url else { return }
         coming?.task.cancel()
         coming = nil
         guard let tab = selected else { return }
-        guard let url, Settings.preloads, !isPrivate, url.scheme == "https" || url.scheme == "http" else { return tab.dropAhead() }
+        guard let url, isSearch ? Settings.preloadsSearches : Settings.preloads, !isPrivate, url.scheme == "https" || url.scheme == "http" else { return tab.dropAhead() }
         guard url != tab.aheadURL else { return }
         tab.dropAhead()
+        // Not for what is only passed by while typing. The words of a search are only sent after a pause.
+        let wait = isSearch && tab.webView == nil ? 350 : 120
         coming = (url, Task { [weak self] in
-            // Not for what is only passed by while typing.
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: .milliseconds(wait))
             guard !Task.isCancelled, let self, tab === selected else { return }
             coming = nil
-            let connect = Selector(("_preconnectToServer:"))
             if let page = tab.webView {
-                if page.responds(to: connect) { page.perform(connect, with: url) }
+                Self.connect(page, to: url)
             } else if tab.url == nil {
                 tab.loadAhead(url)
                 if let view = tab.ahead { area.hideBehind(view) }
             }
         })
+    }
+
+    private static func connect(_ page: WKWebView, to url: URL) {
+        let connect = Selector(("_preconnectToServer:"))
+        if page.responds(to: connect) { page.perform(connect, with: url) }
     }
 
     // MARK: Saving
