@@ -1,4 +1,4 @@
-# 03 - Tab sleep, snapshots and seamless switching
+# 03 - Tab sleep, snapshots and switching
 
 ## The problem
 
@@ -44,7 +44,7 @@ This alone removes "tab slept 5 minutes after I opened it."
 - **Storage:** keep the last few in memory as `IOSurface`s, converted when taken (14 MB each, sent to the screen in 5 ms instead of 25). Pack the rest as JPEG (about 0.5 MB; HEIC is half the size but several times slower) and unpack on hover.
 - **Dimensions:** snapshot at the window's content size. If the window is resized before wake, scale/letterbox the snapshot and fade as soon as live content is ready.
 
-### 3. Seamless wake
+### 3. Waking a tab
 
 On tab switch to a sleeping/backgrounded tab:
 

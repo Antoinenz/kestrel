@@ -7,7 +7,7 @@ Helium's interface on Safari's engine: calm, compact and quick, with WebKit's ef
 ## Goals
 
 1. **Instant new tab.** Shortcut -> new tab appears -> typing goes into the omnibox on the same frame. No animation gating input.
-2. **Seamless tab switching.** Switching to a sleeping tab shows its last-seen content immediately; the live page swaps in as soon as it is ready.
+2. **Tab switching without a wait.** Switching to a sleeping tab shows its last-seen content immediately; the live page swaps in as soon as it is ready.
 3. **Sleep policy that respects the user.** Tabs are discarded because the system needs memory, not because a timer fired five minutes after opening them.
 4. **Familiar, well-placed UI.** Tab strip and omnibox where Chromium users expect them. Sensible menu bar.
 5. **Profiles that behave.** Isolated cookies/storage per profile, simple to create and switch.
