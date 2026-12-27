@@ -753,6 +753,22 @@ final class Checks {
         set(true)
         expect(isTidy(200), "the tabs are a list at the side \(window.tabs.map(item))")
         expect(item(window.tabs[0]).minY == item(window.tabs[1]).minY && item(window.tabs[2]).height == 30, "the pinned ones are tiles above it")
+        let tiles = window.tabs.prefix(3).map(item)
+        expect(tiles[0].minX == 0 && tiles[1].maxX == 200 && abs(tiles[0].width - tiles[1].width) <= 1, "that share the whole width \(tiles)")
+        expect(tiles[1].minX - tiles[0].maxX == Look.gap && tiles[2].minY - tiles[0].maxY == Look.gap && item(window.tabs[3]).minY - tiles[2].maxY == Look.gap, "with the same space everywhere \(window.tabs.map(item))")
+        func lines() async -> [CGFloat] {
+            try? await Task.sleep(for: .milliseconds(200))
+            func find(_ view: NSView) -> [TabItem] { (view as? TabItem).map { [$0] } ?? view.subviews.flatMap(find) }
+            return find(strip).filter { $0.tab?.isPinned == true }.map { $0.layer?.borderWidth ?? -1 }
+        }
+        var seen = await lines()
+        expect(seen == [1, 1], "and a line around each \(seen)")
+        set(false)
+        seen = await lines()
+        expect(seen == [0, 0], "which is gone when the tabs are at the top again \(seen)")
+        set(true)
+        seen = await lines()
+        expect(seen == [1, 1], "and back at once \(seen)")
         await picture(window, "60-side")
 
         // Moving one by hand
@@ -761,7 +777,7 @@ final class Checks {
         strip.press(moved, press)
         strip.pull(to: NSPoint(x: from.midX, y: from.midY + 70))
         root.layoutSubtreeIfNeeded()
-        expect(window.tabs[4] === moved && item(moved).minY == from.minY + 64, "a tab can be moved down the list \(item(moved)) \(from)")
+        expect(window.tabs[4] === moved && item(moved).minY == from.minY + 66, "a tab can be moved down the list \(item(moved)) \(from)")
         strip.pull(to: NSPoint(x: from.midX, y: -50))
         expect(window.tabs[2] === moved, "but not among the pinned ones")
         strip.release()

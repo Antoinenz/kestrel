@@ -15,7 +15,9 @@ final class TabStrip: NSView {
     private let list = ListView()
     /// Where each tab is, as if everything ran from left to right.
     private var slots: [NSRect] = []
-    private static let widest: CGFloat = 220, pinned: CGFloat = 36, tall: CGFloat = 30, step: CGFloat = 32
+    private static let widest: CGFloat = 220, pinned: CGFloat = 36, tall: CGFloat = 30
+    /// From one tab in the list to the next. The space between them is the same as everywhere else in the strip.
+    private static var step: CGFloat { tall + Look.gap }
     /// At the side, this narrow shows only the icons.
     static let narrow: CGFloat = 36
     /// Set after closing a tab with the mouse: widths stay put until the pointer leaves, so the next
@@ -23,7 +25,15 @@ final class TabStrip: NSView {
     private var frozenWidth: CGFloat?
     /// Of a tab that is not pinned, with the gap after it.
     private var width = widest
-    var isAtSide = false { didSet { if isAtSide != oldValue { (offset, shouldReveal) = (0, true); reload() } } }
+    var isAtSide = false {
+        didSet {
+            guard isAtSide != oldValue else { return }
+            (offset, shouldReveal) = (0, true)
+            reload()
+            // A pinned tab has a line around it at the side only. Nothing else about it changes, so it has to be told.
+            items.forEach { $0.needsDisplay = true }
+        }
+    }
     /// In one row with the address. There is less room, so the tabs only shrink to their icons, and scroll after that.
     var isInToolbar = false { didSet { if isInToolbar != oldValue { (offset, shouldReveal) = (0, true); reload() } } }
     /// So much at the start is behind the address, while that has suggestions.
@@ -189,12 +199,14 @@ final class TabStrip: NSView {
         offset = min(max(offset, 0), max(0, CGFloat(others) * width - room))
     }
 
-    /// Pinned tabs are tiles in rows of as many as fit. The others follow below, one per line.
+    /// Pinned tabs are tiles that share the whole width, in rows of as many as fit. The others follow below, one per line.
     private func layList() {
         let pins = browser.tabs.filter(\.isPinned).count, others = items.count - pins
-        let columns = max(1, Int((bounds.width + Look.gap) / (Self.pinned + Look.gap)))
-        let tile = ((bounds.width + Look.gap) / CGFloat(columns) - Look.gap).rounded(.down), line = Look.row + Look.gap
-        let top = pins == 0 ? 0 : CGFloat((pins + columns - 1) / columns) * line + Look.gap
+        let columns = max(1, min(pins, Int((bounds.width + Look.gap) / (Self.pinned + Look.gap))))
+        let share = (bounds.width + Look.gap) / CGFloat(columns), line = Self.step
+        let top = CGFloat((pins + columns - 1) / columns) * line
+        /// Whole points, and the last one ends where the tabs below end.
+        func edge(_ column: Int) -> CGFloat { (CGFloat(column) * share).rounded() }
         lay(list, 0, top, bounds.width, max(0, bounds.height - top))
         // With the row for a new tab.
         let most = max(0, CGFloat(others + 1) * Self.step - list.bounds.height)
@@ -207,7 +219,7 @@ final class TabStrip: NSView {
         if list.bounds.height > 0 { shouldReveal = false }
         offset = min(max(offset, 0), most)
         slots = browser.tabs.indices.map { i in
-            i < pins ? NSRect(x: CGFloat(i % columns) * (tile + Look.gap), y: CGFloat(i / columns) * line, width: tile, height: Look.row)
+            i < pins ? NSRect(x: edge(i % columns), y: CGFloat(i / columns) * line, width: edge(i % columns + 1) - edge(i % columns) - Look.gap, height: Self.tall)
                 : NSRect(x: 0, y: top + CGFloat(i - pins) * Self.step - offset, width: bounds.width, height: Self.tall)
         }
         for (item, slot) in zip(items, slots) {
