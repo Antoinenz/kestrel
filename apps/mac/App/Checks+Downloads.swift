@@ -86,7 +86,9 @@ extension Checks {
         expect(window.downloadsPanel == nil && !button.isOpen && button.isHidden, "asking again closes it, and the button goes")
         window.showDownloads(nil)
         expect(window.downloadsPanel != nil && !button.isHidden, "the menu can open it with nothing in it")
-        window.downloadsPanel?.close()
+        window.downloadsPanel?.fadeAway()
+        expect(window.downloadsPanel != nil && !button.isOpen, "the button lets go while the list still fades")
+        await until("and then it is gone") { window.downloadsPanel == nil }
         NSApp.appearance = nil
         print(failures == 0 ? "All fine" : "\(failures) wrong")
     }

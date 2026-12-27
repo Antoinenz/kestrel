@@ -91,6 +91,8 @@ import WebKit
         popover.close()
         closed()
     }
+    /// The button lets go as the panel starts to go. `popoverDidClose` only comes once it has faded.
+    func popoverWillClose(_ notification: Notification) { browser?.sitePanelClosing(self) }
     func popoverDidClose(_ notification: Notification) { closed() }
     private func closed() {
         watch?.cancel()
@@ -98,6 +100,8 @@ import WebKit
     }
     #if DEBUG
     var window: NSWindow? { popover.contentViewController?.view.window }
+    /// As a click elsewhere closes it, with the fade.
+    func fadeAway() { popover.performClose(nil) }
     #endif
 
     // MARK: What it shows
@@ -176,6 +180,9 @@ extension BrowserWindow {
         window.layoutIfNeeded()
         (sitePanel, siteButton.isOpen) = (panel, true)
         panel.show(from: siteButton)
+    }
+    func sitePanelClosing(_ panel: SitePanel) {
+        if sitePanel === panel { siteButton.isOpen = false }
     }
     func sitePanelClosed(_ panel: SitePanel) {
         guard sitePanel === panel else { return }

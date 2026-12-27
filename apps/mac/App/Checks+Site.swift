@@ -45,6 +45,10 @@ extension Checks {
         await picture(panel.window!, "95-site-hosts")
         window.siteButton.performClick(nil)
         await until("a second click closes it") { window.sitePanel == nil && !window.siteButton.isOpen }
+        window.showSite(nil)
+        window.sitePanel!.fadeAway()
+        expect(window.sitePanel != nil && !window.siteButton.isOpen, "the button lets go while the panel still fades")
+        await until("and then it is gone") { window.sitePanel == nil }
 
         // Choices that count at once
         let next = CACurrentMediaTime()

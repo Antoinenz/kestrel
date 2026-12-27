@@ -25,10 +25,14 @@ final class DownloadsPanel: NSObject, NSPopoverDelegate {
         popover.close()
         closed()
     }
+    /// The button lets go as the list starts to go. `popoverDidClose` only comes once it has faded.
+    func popoverWillClose(_ notification: Notification) { browser?.downloadsPanelClosing(self) }
     func popoverDidClose(_ notification: Notification) { closed() }
     private func closed() { browser?.downloadsPanelClosed(self) }
     #if DEBUG
     var window: NSWindow? { popover.contentViewController?.view.window }
+    /// As a click elsewhere closes it, with the fade.
+    func fadeAway() { popover.performClose(nil) }
     #endif
 
     // MARK: What it can do
@@ -69,6 +73,9 @@ extension BrowserWindow {
         window.layoutIfNeeded()
         downloadsButton.isOpen = true
         panel.show(from: bar.anchor(downloadsButton))
+    }
+    func downloadsPanelClosing(_ panel: DownloadsPanel) {
+        if downloadsPanel === panel { downloadsButton.isOpen = false }
     }
     func downloadsPanelClosed(_ panel: DownloadsPanel) {
         guard downloadsPanel === panel else { return }
