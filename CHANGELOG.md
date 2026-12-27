@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0
+
+### New
+
+- Sync: keep your profiles, bookmarks and history the same on all your Macs. Create an account in Settings, Sync. It is all locked on your Mac before it leaves, and "What the Server Keeps" says exactly what is stored
+
+### Fixed
+
+- Pinned tabs at the side share the whole width, with the same space everywhere
+- The line around a pinned tab at the side shows at once, and no longer stays behind when the tabs move back to the top
+
 ## 0.11.1
 
 ### Better
