@@ -133,11 +133,11 @@ final class Tab: NSObject {
         (saved, trouble, picture, place, lost) = (nil, nil, nil, nil, [])
         isOnDisk = false
         isReady = true
-        if url.isFileURL { webView!.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { webView!.load(asked(request)) }
+        if url.isFileURL { webView!.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { webView!.load(savedFirst(request)) }
     }
 
     /// With heavy caching, what is here is shown without asking whether it has changed. Reload asks.
-    private func asked(_ request: URLRequest) -> URLRequest {
+    private func savedFirst(_ request: URLRequest) -> URLRequest {
         var request = request
         if Settings.caching == .heavy, request.httpMethod == "GET", request.cachePolicy == .useProtocolCachePolicy { request.cachePolicy = .returnCacheDataElseLoad }
         return request
@@ -162,7 +162,7 @@ final class Tab: NSObject {
         view.pageZoom = url.siteKey.flatMap { owner.profile.zoom(at: $0) } ?? 1
         // It plays nothing until it is asked for.
         view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
-        view.load(asked(URLRequest(url: url)))
+        view.load(savedFirst(URLRequest(url: url)))
     }
 
     func dropAhead() {
