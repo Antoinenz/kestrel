@@ -241,7 +241,7 @@ struct SiteView: View {
         switch panel.connection {
         case .encrypted: (String(localized: "Connection is encrypted"), "lock.fill", false)
         case .mixed: (String(localized: "Parts of this page came unencrypted"), "lock.open.fill", true)
-        case .accepted: (String(localized: "Encrypted, but nobody vouches for this server. You chose to trust it."), "lock.trianglebadge.exclamationmark.fill", true)
+        case .accepted: (String(localized: "Encrypted, untrusted certificate"), "lock.trianglebadge.exclamationmark.fill", true)
         case .plain: (String(localized: "Connection is not encrypted"), "lock.open.fill", true)
         case .here: (String(localized: "Comes from this Mac"), "desktopcomputer", false)
         case .file: (String(localized: "A file on this Mac"), "doc", false)
