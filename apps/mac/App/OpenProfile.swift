@@ -119,7 +119,7 @@ final class OpenProfile {
 
     private func dress(_ view: PageView) -> PageView {
         #if DEBUG
-        // The window of the checks lies behind others, where WebKit would not draw its pages.
+        // The window of the checks lies under the desktop, where WebKit would not draw its pages.
         if Session.isCheck { view.setValue(false, forKey: "windowOcclusionDetectionEnabled") }
         #endif
         view.isInspectable = true

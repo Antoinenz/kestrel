@@ -8,8 +8,8 @@ import ScreenCaptureKit
 import SwiftUI
 import WebKit
 
-/// Drives the real app against pages from its own small server. `Kestrel --check` runs everything; the window stays
-/// behind the others, and nothing touches the user's profile. Pictures of the window go to the folder in CHECK_PICTURES.
+/// Drives the real app against pages from its own small server. `Kestrel --check` runs everything; the windows are
+/// under the desktop, and nothing touches the user's profile. Pictures of them go to the folder in CHECK_PICTURES.
 final class Checks {
     var session: Session
     let folder: URL
@@ -18,9 +18,11 @@ final class Checks {
 
     static func start(_ name: String) {
         setvbuf(stdout, nil, _IOLBF, 0)
+        keepOutOfSight()
         if name == "--check-relaunch-copy" { return getUpdated() }
         Task {
             let checks = await Checks()
+            checks.watchTheScreen()
             switch name {
             case "--check-update": await checks.update()
             case "--check-menus": await checks.menus()
@@ -1886,6 +1888,7 @@ final class Checks {
 
     /// Takes two pictures from another thread while the main one does nothing.
     private func stuck(_ window: BrowserWindow) async {
+        guard Self.isShown else { return print("       not looked at: macOS stops drawing animations in a covered window. CHECK_SHOW=1 does") }
         guard let content = try? await SCShareableContent.currentProcess, let target = content.windows.first(where: { $0.windowID == CGWindowID(window.window.windowNumber) }) else { return }
         let c = SCStreamConfiguration(), filter = SCContentFilter(desktopIndependentWindow: target)
         (c.width, c.height, c.showsCursor, c.ignoreShadowsSingleWindow) = (Int(window.window.frame.width), Int(window.window.frame.height), false, true)

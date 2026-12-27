@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         if let check = CommandLine.arguments.first(where: { $0.hasPrefix("--check") }) {
-            // Checks stay behind every other window and never take the keyboard.
+            // Checks stay out of sight and never take the keyboard.
             NSApp.setActivationPolicy(.accessory)
             return Checks.start(check)
         }

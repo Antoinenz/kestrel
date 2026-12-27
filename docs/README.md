@@ -24,6 +24,12 @@ Start with [spike-results.md](spike-results.md) for what is known to work, and [
 | [16-proposals.md](16-proposals.md) | Settings and features proposed for later, waiting to be chosen |
 | [spike-results.md](spike-results.md) | What was measured on a real Mac |
 
+## Checks
+
+The app checks itself: build it with `apps/mac/build.sh`, then run the binary inside "Kestrel Dev" with one group's flag, such as `--check-site`. The list of groups is in `apps/mac/App/Checks.swift`.
+
+Their windows lie under the wallpaper, so a run can go on while the Mac is in use: they never come to the front or take the keyboard, and they are still drawn, so they can still be photographed. macOS stops drawing animations in a covered window, so the few checks that watch one move are skipped. `CHECK_SHOW=1` puts the windows on the screen and runs those too.
+
 ## Why this exists
 
 | What Safari gets right | What Safari gets wrong | What Chrome-style browsers get right |
