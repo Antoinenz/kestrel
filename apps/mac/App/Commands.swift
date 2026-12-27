@@ -22,7 +22,7 @@ struct Command {
 }
 
 extension NSImage {
-    static func menu(_ symbol: String) -> NSImage? { NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+    static func menu(_ symbol: String) -> NSImage? { symbol == Look.slidersName ? Look.sliders : NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
 }
 
 extension Command {
@@ -50,7 +50,7 @@ extension Command {
     static var print: Self { .init(title: String(localized: "Print…"), symbol: "printer", action: #selector(BrowserWindow.printPage), key: "p") }
     static var save: Self { .init(title: String(localized: "Save Page As…"), symbol: "square.and.arrow.down", action: #selector(BrowserWindow.savePage), key: "s") }
     static var copyLink: Self { .init(title: String(localized: "Copy Link"), symbol: "link", action: #selector(BrowserWindow.copyLink), key: "c", flags: [.command, .shift]) }
-    static var site: Self { .init(title: String(localized: "About This Site"), symbol: "switch.2", action: #selector(BrowserWindow.showSite), key: "i", flags: [.command, .control]) }
+    static var site: Self { .init(title: String(localized: "About This Site"), symbol: Look.slidersName, action: #selector(BrowserWindow.showSite), key: "i", flags: [.command, .control]) }
     static var bookmark: Self { .init(title: String(localized: "Bookmark This Page"), symbol: "star", action: #selector(BrowserWindow.bookmarkPage), key: "d") }
     static var bookmarkAll: Self { .init(title: String(localized: "Bookmark All Tabs…"), symbol: "star.square.on.square", action: #selector(BrowserWindow.bookmarkAll)) }
     static var source: Self { .init(title: String(localized: "View Page Source"), symbol: "chevron.left.forwardslash.chevron.right", action: #selector(BrowserWindow.viewSource), key: "u", flags: [.command, .option]) }

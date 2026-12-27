@@ -21,6 +21,26 @@ enum Look {
             return NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
         }
     }
+    /// What menus call the picture below.
+    static let slidersName = "two sliders"
+    /// Two sliders with round knobs, for what a site may do. The nearest SF Symbol is the one of Control Center.
+    static let sliders: NSImage = {
+        let image = NSImage(size: NSSize(width: 13, height: 12), flipped: false) { _ in
+            NSColor.black.setStroke()
+            for (x, y) in [(3.5, 9), (9.5, 3)] as [(CGFloat, CGFloat)] {
+                let lines = NSBezierPath(ovalIn: NSRect(x: x - 2, y: y - 2, width: 4, height: 4))
+                for (from, to) in [(0.7, x - 3.6), (x + 3.6, 12.3)] where to > from {
+                    lines.move(to: NSPoint(x: from, y: y))
+                    lines.line(to: NSPoint(x: to, y: y))
+                }
+                (lines.lineWidth, lines.lineCapStyle) = (1.4, .round)
+                lines.stroke()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
     /// Made once each, because every tab asks for one each time the tabs are drawn.
     static func symbol(_ name: String, _ label: String, size: CGFloat = 13) -> NSImage {
         let key = "\(name) \(size) \(label)"

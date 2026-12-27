@@ -9,7 +9,7 @@ final class Toolbar: NSView {
     private let back = HoldButton("arrow.backward", String(localized: "Back"))
     private let forward = HoldButton("arrow.forward", String(localized: "Forward"))
     private let reload = HoldButton("arrow.clockwise", String(localized: "Reload"))
-    let site = IconButton("switch.2", String(localized: "About This Site"), size: 11)
+    let site = IconButton("", "", size: 11)
     private let star = IconButton("star", String(localized: "Bookmark This Page"), size: 12)
     /// By extension. Kept while it runs, because its popup hangs on it.
     private var own: [(id: String, button: ExtensionButton)] = []
@@ -33,6 +33,7 @@ final class Toolbar: NSView {
         back.makeMenu = { [weak browser] in browser?.travelMenu(isBack: true) ?? NSMenu() }
         forward.makeMenu = { [weak browser] in browser?.travelMenu(isBack: false) ?? NSMenu() }
         reload.makeMenu = { [weak browser] in browser?.reloadMenu() ?? NSMenu() }
+        site.show(Look.sliders, String(localized: "About This Site"))
         site.opensMenu(browser, #selector(BrowserWindow.showSite))
         extensions.opensMenu(self, #selector(openExtensions))
         downloads.opensMenu(browser, #selector(BrowserWindow.showDownloads))
