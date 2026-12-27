@@ -36,6 +36,7 @@ But if you want something that runs as efficiently as possible and makes the mos
 - Extensions made for Safari, such as Proton Pass and uBlock Origin Lite.
 - Bookmarks, and a history you can search and delete. Both can come from the browser you use now, and from Safari your open tabs and logins too.
 - Profiles, such as one for work, each with its own windows, logins and extensions.
+- Sync of bookmarks and history between your Macs, locked before they leave yours. [What the server keeps](docs/privacy.md).
 - It updates itself.
 
 The interface follows Helium. The engine is WebKit, the one in Safari. The logic is written in Rust, with a thin layer of Swift and AppKit on top.

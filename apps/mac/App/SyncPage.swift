@@ -37,6 +37,7 @@ struct SyncPage: View {
                 Button("Sign In…") { ask(.signIn) }
             }
             Note("Keeps your profiles, bookmarks and history the same on all your Macs. They are locked before they leave this Mac, so the server can’t read them.")
+            Button("What the Server Keeps") { AppDelegate.shared?.showPrivacy() }.buttonStyle(.link)
         }
     }
 

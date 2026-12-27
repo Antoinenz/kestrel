@@ -260,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private static let home = Bundle.main.object(forInfoDictionaryKey: "Homepage") as? String ?? ""
     @objc func showChanges(_ sender: Any?) { visit("/releases") }
     func openIssue() { visit("/issues/new") }
+    func showPrivacy() { visit("/blob/main/docs/privacy.md") }
     /// What was written stays until it is sent, also when the window is closed.
     private(set) var report: Report?
     @objc func reportProblem(_ sender: Any?) {

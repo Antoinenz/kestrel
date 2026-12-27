@@ -248,6 +248,12 @@ struct AccountView: View {
                         Text("At least \(AccountForm.shortest) characters. A few words in a row are good.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                if form.purpose == .create {
+                    GridRow {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        Button("What the Server Keeps") { AppDelegate.shared?.showPrivacy() }.buttonStyle(.link).font(.callout)
+                    }
+                }
             }
         case .second, .mail:
             TextField("Code", text: $form.code).textContentType(.oneTimeCode).font(.title3.monospacedDigit()).multilineTextAlignment(.center).frame(width: 160)
