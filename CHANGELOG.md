@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.0
+
+### New
+
+- In a new tab, search results start loading when you pause typing, so they are often there the moment you press Return. Switch it off in Settings, Search
+- Resting the pointer on a link connects to its site before you click, so a page on another site often starts arriving a few tenths of a second sooner. Switch it off in Settings, Search
+
+### Better
+
+- The button for a site’s settings has its own icon, two sliders, instead of the one from Control Center
+- Plainer wording across settings, sync, reports and error pages
+
+### Fixed
+
+- The site and downloads buttons no longer stay highlighted for a moment after their panel closes
+
 ## 0.12.0
 
 ### New
