@@ -131,7 +131,7 @@ private struct DownloadRow: View {
         }
         .padding(.horizontal, 8)
         .frame(maxHeight: .infinity)
-        .background(isUnder ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+        .background { if isUnder { highlight } }
         .contentShape(.rect)
         .onHover { isUnder = $0 }
         .onTapGesture { if !isGone { panel.open(item) } }
@@ -139,6 +139,16 @@ private struct DownloadRow: View {
         .contextMenu { menu }
         .help(item.state == .done && !isGone ? item.name : "")
         .accessibilityElement(children: .contain)
+    }
+
+    /// Where it comes near a corner of the list, it curves as that does.
+    @ViewBuilder private var highlight: some View {
+        let fill = AnyShapeStyle(.quaternary.opacity(0.6))
+        if #available(macOS 26, *) {
+            ConcentricRectangle(corners: .concentric(minimum: 8), isUniform: false).fill(fill)
+        } else {
+            RoundedRectangle(cornerRadius: 8).fill(fill)
+        }
     }
 
     @ViewBuilder private var action: some View {
