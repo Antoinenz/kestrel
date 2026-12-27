@@ -21,7 +21,12 @@ import WebKit
         fileprivate init(_ download: WKDownload) {
             (self.download, view, source) = (download, download.webView, download.originalRequest?.url)
         }
-        var name: String { file?.lastPathComponent ?? String(localized: "File") }
+        /// Stopped before it had a file, it is called what its address says.
+        var name: String {
+            if let file { return file.lastPathComponent }
+            if let last = source?.lastPathComponent, !["", "/"].contains(last), source?.scheme?.hasPrefix("http") == true { return last }
+            return source?.host() ?? String(localized: "File")
+        }
         var fraction: Double? { total > 0 ? min(1, Double(received) / Double(total)) : nil }
         var canRetry: Bool { view != nil && download.originalRequest != nil }
 
