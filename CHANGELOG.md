@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+### Fixed
+
+- After a menu closed, your next click could open that menu again, wherever you clicked. Clicks now go to what is under the pointer
+
 ## 0.10.0
 
 ### New

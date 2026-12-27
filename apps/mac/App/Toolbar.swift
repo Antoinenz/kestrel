@@ -146,7 +146,7 @@ final class Toolbar: NSView {
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Relaunch Now"), action: #selector(AppDelegate.relaunchToUpdate), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "What’s New"), action: #selector(AppDelegate.showNews), keyEquivalent: "")
-        Menus.next { [weak self] in if let self { Menus.pop(menu, at: NSPoint(x: 0, y: update.bounds.maxY + 4), in: update) } }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: update.bounds.maxY + 4), in: update)
     }
 
     /// Three dots, one above the other.
@@ -293,30 +293,6 @@ private final class UpdateButton: NSButton {
     }
 }
 
-/// One menu at a time, and never one inside another: the wrong one then shows, as happened when the button of a menu
-/// was clicked while another menu was open. So a menu opens once nothing else is being followed.
-enum Menus {
-    private static weak var open: NSMenu?
-    private static var waiting: Timer?
-
-    /// Closes what is open and then shows. If more than one is asked for meanwhile, the last one.
-    static func next(_ show: @escaping @MainActor () -> Void) {
-        close()
-        waiting?.invalidate()
-        let timer = Timer(timeInterval: 0, repeats: false) { _ in MainActor.assumeIsolated { show() } }
-        // This mode only comes round again when no menu is open.
-        RunLoop.main.add(timer, forMode: .default)
-        waiting = timer
-    }
-    static func close() { open?.cancelTrackingWithoutAnimation() }
-    static func pop(_ menu: NSMenu, at point: NSPoint, in view: NSView) {
-        open = menu
-        menu.popUp(positioning: nil, at: point, in: view)
-        open = nil
-        IconButton.under?.look()
-    }
-}
-
 /// A borderless symbol that gets a rounded background under the pointer.
 class IconButton: NSButton {
     /// The one the pointer is over. A button is not always told that the pointer has left: not while a menu is open, or
@@ -373,9 +349,15 @@ class IconButton: NSButton {
         let going = NotificationCenter.default.addObserver(forName: Notification.Name("NSMenuWillEndTrackingNotification"), object: menu, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.rest() }
         }
-        Menus.pop(menu, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
         NotificationCenter.default.removeObserver(going)
         rest()
+    }
+    /// What a click on the button of a menu does.
+    private func press(at time: TimeInterval) {
+        pressed = time
+        _ = sendAction(action, to: target)
+        pressed = .infinity
     }
     private func rest() {
         highlight(false)
@@ -386,18 +368,8 @@ class IconButton: NSButton {
     /// through the button's own tracking, which would keep it pressed until the menu is gone.
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
-        let at = event.timestamp
-        if isForMenu {
-            return Menus.next { [weak self] in
-                guard let self else { return }
-                pressed = at
-                _ = sendAction(action, to: target)
-                pressed = .infinity
-            }
-        }
-        // Not for the buttons that are part of a menu, which is a window that is never the main one.
-        if window?.canBecomeMain == true { Menus.close() }
-        pressed = at
+        if isForMenu { return press(at: event.timestamp) }
+        pressed = event.timestamp
         super.mouseDown(with: event)
         pressed = .infinity
     }

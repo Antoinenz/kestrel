@@ -49,7 +49,7 @@ extension BrowserWindow {
     }
     private var downloadsItem: NSMenuItem {
         // Once the menu has gone.
-        let item = NSMenuItem.action(String(localized: "Downloads")) { [weak self] in Menus.next { self?.showDownloads(nil) } }
+        let item = NSMenuItem.action(String(localized: "Downloads")) { [weak self] in Task { self?.showDownloads(nil) } }
         item.image = .menu("arrow.down.circle")
         return item
     }

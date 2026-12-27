@@ -9,7 +9,6 @@ final class HoldButton: IconButton {
 
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
-        Menus.close()
         if event.modifierFlags.contains(.control) { return show(makeMenu()) }
         highlight(true)
         defer { highlight(false) }

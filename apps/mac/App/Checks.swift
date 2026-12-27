@@ -2834,6 +2834,39 @@ final class Checks {
         return (window, BrowserWindow.clipboard)
     }
 
+    /// Where clicks go once a menu has closed. No menu opens: what one says when it closes is said for it.
+    private func clicksAfterMenus() {
+        final class Spot: NSView {
+            var got: [Int] = []
+            override func mouseDown(with event: NSEvent) { got.append(event.clickCount) }
+            override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        }
+        let screen = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        (screen.isReleasedWhenClosed, screen.alphaValue, screen.ignoresMouseEvents) = (false, 0, true)
+        let first = Spot(frame: NSRect(x: 10, y: 10, width: 30, height: 30)), second = Spot(frame: NSRect(x: 100, y: 10, width: 30, height: 30))
+        screen.contentView!.addSubview(first)
+        screen.contentView!.addSubview(second)
+        screen.orderBack(nil)
+        func click(_ spot: Spot, count: Int) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: spot.convert(NSPoint(x: 15, y: 15), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: screen.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!)
+            }
+        }
+        func got() -> [[Int]] { defer { (first.got, second.got) = ([], []) }; return [first.got, second.got] }
+        click(first, count: 1)
+        click(second, count: 2)
+        let without = got()
+        expect(without == [[1, 2], []], "macOS gives the second of a double click to what had the first, wherever it is \(without)")
+        click(first, count: 1)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: NSMenu())
+        click(second, count: 2)
+        click(second, count: 3)
+        let after = got()
+        expect(after == [[1], [1, 3]], "after a menu the click goes to what is under the pointer, and the next ones too \(after)")
+        screen.close()
+    }
+
     /// Back, forward, reload, the address field and the page.
     private func buttonMenus() async {
         defer { try? FileManager.default.removeItem(at: folder); BrowserWindow.clipboard.releaseGlobally() }
@@ -2887,11 +2920,7 @@ final class Checks {
         forward.pointer = { NSPoint(x: -100, y: -100) }
         forward.look()
         expect(!forward.isLit, "and none once the pointer is elsewhere")
-        var opened: [Int] = []
-        Menus.next { opened.append(1) }
-        Menus.next { opened.append(2) }
-        expect(opened.isEmpty, "a menu waits until no other is open")
-        await until("and then the one asked for last opens") { opened == [2] }
+        clicksAfterMenus()
         window.go(to: URL(string: "http://127.0.0.1:9/")!)
         await until("a page that cannot be opened") { if case .failed = tab.trouble { true } else { false } }
         expect(names(window.travelMenu(isBack: true)).prefix(2) == ["Other", "Article"], "the page behind the message comes first")
