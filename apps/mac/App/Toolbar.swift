@@ -314,7 +314,7 @@ class IconButton: NSButton {
     private let size: CGFloat
     private var isForMenu = false
     /// What was clicked to close its menu.
-    private var instead: IconButton?
+    var instead: IconButton?
     /// When the mouse button went down on it, while the click is being dealt with. Seconds since the Mac started.
     private(set) var pressed: TimeInterval = .infinity
     init(_ symbol: String, _ name: String, size: CGFloat = 13) {
@@ -346,19 +346,23 @@ class IconButton: NSButton {
         let isLate = (superview.map { $0.convert(frame, to: nil).midX } ?? 0) > (window?.frame.width ?? 0) / 2
         Self.under?.hovered = false
         isOpen = true
-        // A menu only says that it has closed once it has faded, and until then the button would still look pressed.
-        // This comes as it starts to go. AppKit does not list it, so what follows the menu stays in case it goes away.
-        let going = NotificationCenter.default.addObserver(forName: Notification.Name("NSMenuWillEndTrackingNotification"), object: menu, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.instead = self?.clickedInstead()
-                self?.rest()
-            }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(menuGoing), name: Self.going, object: menu)
         menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
-        NotificationCenter.default.removeObserver(going)
+        NotificationCenter.default.removeObserver(self, name: Self.going, object: menu)
         rest()
         if let next = instead { Task { next.press(at: ProcessInfo.processInfo.systemUptime) } }
         instead = nil
+    }
+    /// A menu only says that it has closed once it has faded, and until then the button would still look pressed. This
+    /// comes as it starts to go. AppKit does not list it, so what follows the menu stays in case it goes away.
+    private static let going = Notification.Name("NSMenuWillEndTrackingNotification")
+    @objc func menuGoing(_ note: Notification) {
+        // Ending it without the fade, below, says this once more.
+        guard instead == nil else { return }
+        instead = clickedInstead()
+        rest()
+        // The other menu can't open before this one has gone, and fading takes a quarter of a second.
+        if instead != nil { (note.object as? NSMenu)?.cancelTrackingWithoutAnimation() }
     }
     /// The button of another menu, if a click on it is what closes this one. The click goes no further by itself.
     func clickedInstead() -> IconButton? {

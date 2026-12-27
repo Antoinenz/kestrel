@@ -2931,6 +2931,24 @@ final class Checks {
         profile.isClicking = { true }
         profile.pointer = { profile.convert(NSPoint(x: profile.bounds.midX, y: profile.bounds.midY), to: nil) }
         expect(profile.clickedInstead() == nil, "nor for a click on its own button")
+        // As AppKit does: ending a menu without its fade says once more that it is going.
+        nonisolated final class Going: NSMenu {
+            var ended = 0
+            var again: @MainActor () -> Void = {}
+            override func cancelTrackingWithoutAnimation() {
+                ended += 1
+                let again = again
+                MainActor.assumeIsolated { again() }
+            }
+        }
+        let menu = Going(), going = Notification(name: Notification.Name("NSMenuWillEndTrackingNotification"), object: menu)
+        menu.again = { profile.menuGoing(going) }
+        profile.menuGoing(going)
+        expect(menu.ended == 0, "a menu closed for itself fades as usual")
+        profile.pointer = { more.convert(NSPoint(x: more.bounds.midX, y: more.bounds.midY), to: nil) }
+        profile.menuGoing(going)
+        expect(menu.ended == 1 && profile.instead === more, "one left for another menu is gone at once, ended once \(menu.ended)")
+        profile.instead = nil
         window.go(to: URL(string: "http://127.0.0.1:9/")!)
         await until("a page that cannot be opened") { if case .failed = tab.trouble { true } else { false } }
         expect(names(window.travelMenu(isBack: true)).prefix(2) == ["Other", "Article"], "the page behind the message comes first")
