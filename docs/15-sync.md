@@ -1,6 +1,6 @@
 # 15 - Sync
 
-Bookmarks and history on all of a person's devices, through a server that cannot read them. Written 2026-12-26. Three crates: `crates/sync-core` (keys, encryption, merging, messages), `crates/sync-server` (the service) and `crates/browser-sync` ([in the browser](#in-the-browser)). All are built and tested. The server runs since 2026-12-26 and takes [reports about problems](#feedback); nobody can sign up yet, because it cannot send emails. Nobody from outside has looked at the design.
+Bookmarks and history on all of a person's devices, through a server that cannot read them. Written 2026-12-26. Three crates: `crates/sync-core` (keys, encryption, merging, messages), `crates/sync-server` (the service) and `crates/browser-sync` ([in the browser](#in-the-browser)). All are built and tested. The server runs since 2026-12-26 and takes [reports about problems](#feedback); and since 2026-12-27 accounts. What it keeps about people, and what it tells them, is in [privacy.md](privacy.md). Nobody from outside has looked at the design.
 
 ## The promise, and where it ends
 
@@ -133,7 +133,7 @@ When something does not fit, the device stops syncing and says so. It never dele
 - Deleting the history sends the ids as removed, without a tombstone for each. A device that has a page changed since then keeps it.
 - **A new device** gets everything, merges it with what it has, and sends the rest. Profiles are records too. The app matches them by name.
 - **Removing a device** ends its access at once. What it already has stays on it. For a stolen one there is the rotation.
-- **Deleting the account** deletes all its rows, overwritten in the file (`secure_delete`), and they leave the backups with those, after 30 days at most.
+- **Deleting the account** deletes all its rows, overwritten in the file (`secure_delete`), and they leave the backups with those, after 12 months at most.
 - **Export**: the browser has everything and writes the usual bookmark file. What the server knows about the person is in `account/info`.
 
 ## What the server learns
@@ -182,7 +182,24 @@ One program, one SQLite file in WAL mode, listening on the LAN side behind the C
 | `SYNC_FROM` | The sender's address |
 | `SYNC_ADDRESS_HEADER` | `cf-connecting-ip` behind the tunnel. Without it the connection's own address counts |
 
-- **Backups**: nightly like the other services (`VACUUM INTO`, then restic to R2), 30 days. Losing the server is not losing data, since every device has all of it.
+**Email** goes through `msmtp` to Cloudflare's Email Service, which needs the paid Workers plan to reach anyone, and a domain added under Email Sending. `SYNC_MAIL="msmtp -C /etc/browser-sync-msmtp -t"`, `SYNC_FROM="The name <sync@mail.example.org>"`, and in that file:
+
+```
+defaults
+auth plain
+tls on
+tls_starttls off
+account default
+host smtp.mx.cloudflare.net
+port 465
+user api_token
+passwordeval cat /etc/browser-sync-mail.token
+from sync@mail.example.org
+```
+
+The token may only send email (**Email Sending: Edit**) and is readable by root and the service alone. The quotes matter: `scripts/reports.sh` reads the settings with a shell.
+
+- **Backups**: nightly like the other services (`VACUUM INTO`, then restic to R2), kept by day, week and month for up to 12 months. Losing the server is not losing data, since every device has all of it.
 - **Size**, measured on the development Mac with 30,000 made-up pages of history: 15.4 MB of records, a file of 19 MB, so about 630 bytes a page. Sending all of it takes 0.5 s and fetching it 0.3 s without a network in between, one more bookmark 4 ms, a sign-in 0.5 s, nearly all of it Argon2id on the device. The program is 4 MB and uses 4 MB of memory when idle.
 
 | Users | On the disk, at 5,000 to 10,000 pages each | |
@@ -215,7 +232,7 @@ One program, one SQLite file in WAL mode, listening on the LAN side behind the C
 - **Measured** with 50,000 made-up pages on the development Mac, server beside it: 1.3 s to send all, 0.7 s on a second device, 0.17 s after one visit. None of it on the main thread.
 - **Checks**: `cargo test -p browser-sync` lets three browsers do things at random while requests and answers get lost, and compares them. `--check-sync` does it with two real ones and needs `cargo build -p sync-server` first.
 - **Not built**: a new account key for a stolen device, changing the address, passkeys, folders with ids, open tabs, emails in other languages, and deleting unused accounts.
-- The page is in the settings of every build for trying out. In releases it is hidden (`SYNC_release` in `Name.xcconfig`) until the server takes new accounts.
+- The page is in the settings of every build since 0.12.0 (`SYNC_release` in `Name.xcconfig` hides it from releases).
 
 ## Decided by the owner (2026-12-26)
 
