@@ -70,7 +70,7 @@ import WebKit
     func usePhoto(_ url: URL, for id: Int64) -> Bool {
         let isOpen = url.startAccessingSecurityScopedResource()
         defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
-        guard let info = self[id], let data = NSImage(contentsOf: url).flatMap(Self.small) else { return false }
+        guard let info = self[id], let data = NSImage(contentsOf: url).flatMap({ Self.small($0) }) else { return false }
         let file = photoFile(info)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
@@ -103,9 +103,9 @@ import WebKit
         return image
     }
 
-    /// The middle of a picture, as a small square.
-    private nonisolated static func small(_ image: NSImage) -> Data? {
-        let side = 256, from = min(image.size.width, image.size.height)
+    /// The middle of a picture, as a small square. `edge` is how much of it is left out all round.
+    nonisolated static func small(_ image: NSImage, without edge: CGFloat = 0) -> Data? {
+        let side = 256, from = min(image.size.width, image.size.height) * (1 - 2 * edge)
         guard from > 0, let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -116,8 +116,9 @@ import WebKit
     }
     /// Away from the main thread, because it takes a moment. The checks don't show whose Mac they run on.
     @concurrent private nonisolated static func readAccountPhoto() async -> Data? {
-        if await Session.isCheck { return NSImage(systemSymbolName: "bird.fill", accessibilityDescription: nil).flatMap(small) }
-        return CBUserIdentity(posixUID: getuid(), authority: .default())?.image.flatMap(small)
+        if await Session.isCheck { return NSImage(systemSymbolName: "bird.fill", accessibilityDescription: nil).flatMap { small($0) } }
+        // macOS keeps it as a round picture on white. Without the rim no white shows around it.
+        return CBUserIdentity(posixUID: getuid(), authority: .default())?.image.flatMap { small($0, without: 0.02) }
     }
 }
 

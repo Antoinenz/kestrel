@@ -586,7 +586,29 @@ final class Checks {
     private func profiles() async {
         defer { try? FileManager.default.removeItem(at: folder) }
         if let work = await twoProfiles() { await deleteProfile(work) }
+        accountPicture()
         print(failures == 0 ? "All fine" : "\(failures) wrong")
+    }
+    /// As macOS keeps the picture of an account: round, on white.
+    private func accountPicture() {
+        let side: CGFloat = 424
+        let photo = NSImage(size: NSSize(width: side, height: side), flipped: false) { box in
+            NSColor.white.setFill()
+            box.fill()
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: box).fill()
+            return true
+        }
+        /// How light it is at the rim of the circle that it is shown in, all round.
+        func rim(without edge: CGFloat) -> CGFloat {
+            guard let data = Profiles.small(photo, without: edge), let bitmap = NSBitmapImageRep(data: data) else { return 1 }
+            let middle = Double(bitmap.pixelsWide - 1) / 2
+            return stride(from: 0.0, to: 360, by: 3).map { at in
+                let x = middle + cos(at * .pi / 180) * middle, y = middle + sin(at * .pi / 180) * middle
+                return bitmap.colorAt(x: Int(x.rounded()), y: Int(y.rounded()))?.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 1
+            }.max() ?? 1
+        }
+        expect(rim(without: 0) > 0.3 && rim(without: 0.02) < 0.1, String(format: "no white rim is left around the account picture: %.2f, %.2f as it comes", rim(without: 0.02), rim(without: 0)))
     }
     /// Nothing of this may be left when its data is deleted, so it has a function of its own. The second profile.
     private func twoProfiles() async -> Profile? {
