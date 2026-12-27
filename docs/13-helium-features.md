@@ -59,6 +59,15 @@ macOS 27 leaves pictures out of menus unless an app asks for them. `NSMenuItem.s
 
 The source of a page opens in a tab of its own under a `view-source:` address (`PageSource.swift`). The text is what WebKit still has, kept in memory with the tab, so the site is not asked again and such tabs do not come back after quitting.
 
+## Downloads
+
+Done 2026-12-27 (`Downloads.swift`, `DownloadsPanel.swift`, `--check-downloads`). The button is there while there is something on the list. A line under its arrow fills as files arrive, and the arrow takes the accent colour when one has arrived that the list has not been opened for. The list hangs on the button, or on the menu's if there is no room, and is also under Downloads in the menu.
+
+- Each line has the file's icon and name, how far it is, how fast and how long it will take, or its size and the site it came from. A click opens it, it can be dragged out, and a right click has open, show in Finder, copy link, move to trash and remove.
+- What is cancelled or breaks off is deleted, because a part of a file looks like all of it. It can be tried again while the tab it came from is open.
+- The list is what arrived since the app was opened. It is not kept.
+- Progress is looked at twice a second, and only while something is running.
+
 ## Screenshots
 
 Not from Helium; asked for by the owner. Done 2026-12-27 (`Screenshot*.swift`, `--check-screenshot`). One command, under Save and Share, in the File menu and on ⇧⌘S. What is taken is chosen on the page: the visible part, the full page, an element, or an area. While an area is chosen, videos and animations stand still and the page scrolls under the box, so it can be larger than the window. PNG files go to the downloads folder.

@@ -25,7 +25,9 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var sitePanel: SitePanel?
     var siteButton: IconButton { bar.site }
     private(set) lazy var strip = TabStrip(browser: self)
-    private lazy var bar = Toolbar(browser: self)
+    private(set) lazy var bar = Toolbar(browser: self)
+    var downloadsButton: DownloadButton { bar.downloads }
+    var downloadsPanel: DownloadsPanel?
     var root: RootView? { window.contentView as? RootView }
     var isPrivate: Bool { profile.id == nil }
     /// One for all empty tabs.
@@ -500,6 +502,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         shot?.end()
         saving?.cancel()
         sitePanel?.close()
+        downloadsPanel?.close()
         session.downloads.onChange[id] = nil
         session.updater?.onChange[id] = nil
         if let extensions = profile.extensions?.controller {

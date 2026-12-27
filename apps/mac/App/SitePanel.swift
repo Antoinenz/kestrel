@@ -167,7 +167,7 @@ extension BrowserWindow {
     @objc func showSite(_ sender: Any?) {
         // The press that closed it is not for opening it again.
         if let sitePanel { return sitePanel.close() }
-        if let pressed = NSApp.currentEvent, pressed.type == .leftMouseDown, let closed = siteButton.closed, closed >= pressed.timestamp - 0.05 { return }
+        if let closed = siteButton.closed, closed >= siteButton.pressed - 0.05 { return }
         // While somebody types, there is something else in the place of the button.
         omnibox.dismiss()
         guard let panel = SitePanel(self) else { return }

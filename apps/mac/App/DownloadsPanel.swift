@@ -1,0 +1,194 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The list of downloads, hanging on their button in the toolbar.
+final class DownloadsPanel: NSObject, NSPopoverDelegate {
+    private weak var browser: BrowserWindow?
+    let downloads: Downloads
+    private let popover = NSPopover()
+
+    init(_ browser: BrowserWindow) {
+        (self.browser, downloads) = (browser, browser.session.downloads)
+    }
+    func show(from button: NSView) {
+        let host = NSHostingController(rootView: DownloadsView(panel: self))
+        host.sizingOptions = .preferredContentSize
+        (popover.contentViewController, popover.behavior, popover.delegate, popover.animates) = (host, .transient, self, Motion.amount == .all)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: button.isFlipped ? .maxY : .minY)
+        // For the keyboard, but only if the window has it.
+        if browser?.window.isKeyWindow == true { host.view.window?.makeKey() }
+        downloads.looked()
+    }
+    /// AppKit only tells of it later.
+    func close() {
+        popover.close()
+        closed()
+    }
+    func popoverDidClose(_ notification: Notification) { closed() }
+    private func closed() { browser?.downloadsPanelClosed(self) }
+    #if DEBUG
+    var window: NSWindow? { popover.contentViewController?.view.window }
+    #endif
+
+    // MARK: What it can do
+
+    func open(_ item: Downloads.Item) {
+        guard item.state == .done, let file = item.file else { return }
+        close()
+        NSWorkspace.shared.open(file)
+    }
+    func reveal(_ item: Downloads.Item) {
+        guard let file = item.file else { return }
+        close()
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+    }
+    func openFolder() {
+        close()
+        NSWorkspace.shared.open(downloads.folder)
+    }
+    func copyLink(_ item: Downloads.Item) {
+        guard let source = item.source else { return }
+        BrowserWindow.clipboard.clearContents()
+        BrowserWindow.clipboard.writeObjects([source as NSURL])
+    }
+}
+
+extension BrowserWindow {
+    @objc func showDownloads(_ sender: Any?) {
+        // The press that closed it is not for opening it again.
+        if let downloadsPanel { return downloadsPanel.close() }
+        if let closed = downloadsButton.closed, closed >= downloadsButton.pressed - 0.05 { return }
+        omnibox.dismiss()
+        // The panel hangs on a button, which hidden bars have taken away.
+        root?.showBars()
+        let panel = DownloadsPanel(self)
+        downloadsPanel = panel
+        // There is no button while there is nothing, but the menu opens the list then too.
+        bar.showDownloads()
+        window.layoutIfNeeded()
+        downloadsButton.isOpen = true
+        panel.show(from: bar.anchor(downloadsButton))
+    }
+    func downloadsPanelClosed(_ panel: DownloadsPanel) {
+        guard downloadsPanel === panel else { return }
+        (downloadsPanel, downloadsButton.isOpen, downloadsButton.closed) = (nil, false, ProcessInfo.processInfo.systemUptime)
+        bar.showDownloads()
+    }
+}
+
+// MARK: - Layout
+
+struct DownloadsView: View {
+    let panel: DownloadsPanel
+    static let width: CGFloat = 360
+    private static let row: CGFloat = 54
+
+    var body: some View {
+        let items = panel.downloads.items
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text("Downloads").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if items.contains(where: { $0.state != .running }) { Button("Clear", action: panel.downloads.clear).buttonStyle(.link).help("Take what has ended off the list. The files stay.") }
+                Button(action: panel.openFolder) { Image(systemName: "folder") }.buttonStyle(.borderless).help("Open Downloads Folder").accessibilityLabel("Open Downloads Folder")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            Divider()
+            if items.isEmpty {
+                Text("Nothing downloaded since you opened the browser.").font(.callout).foregroundStyle(.secondary).padding(20)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) { ForEach(items) { DownloadRow(panel: panel, item: $0).frame(height: Self.row) } }.padding(6)
+                }
+                .frame(height: min(7.5 * Self.row, CGFloat(items.count) * Self.row + 12))
+            }
+        }
+        .frame(width: Self.width)
+        .fixedSize()
+        .onExitCommand(perform: panel.close)
+    }
+}
+
+private struct DownloadRow: View {
+    let panel: DownloadsPanel
+    let item: Downloads.Item
+    @State private var isUnder = false
+
+    /// Moved or deleted since.
+    private var isGone: Bool { item.state == .done && item.file.map { !FileManager.default.fileExists(atPath: $0.path) } == true }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: icon).resizable().frame(width: 32, height: 32).opacity(item.state == .done && !isGone ? 1 : 0.5).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.name).lineLimit(1).truncationMode(.middle).strikethrough(isGone).foregroundStyle(isGone ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                Text(verbatim: detail).font(.caption).lineLimit(1).foregroundStyle(isBad ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)).monospacedDigit()
+                if item.state == .running { ProgressView(value: item.fraction).progressViewStyle(.linear).controlSize(.small) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(.horizontal, 8)
+        .frame(maxHeight: .infinity)
+        .background(isUnder ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+        .contentShape(.rect)
+        .onHover { isUnder = $0 }
+        .onTapGesture { if !isGone { panel.open(item) } }
+        .onDrag { item.state == .done ? item.file.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() : NSItemProvider() }
+        .contextMenu { menu }
+        .help(item.state == .done && !isGone ? item.name : "")
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var action: some View {
+        switch item.state {
+        case .running: button("xmark.circle.fill", "Cancel Download") { panel.downloads.cancel(item) }
+        case .done: if !isGone { button("magnifyingglass.circle", "Show in Finder") { panel.reveal(item) } }
+        case .stopped, .failed: if item.canRetry { button("arrow.clockwise.circle", "Try Again") { panel.downloads.retry(item) } }
+        }
+    }
+    private func button(_ symbol: String, _ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(.secondary) }
+            .buttonStyle(.borderless).help(name).accessibilityLabel(name)
+    }
+    @ViewBuilder private var menu: some View {
+        if item.state == .done, !isGone {
+            Button("Open") { panel.open(item) }
+            Button("Show in Finder") { panel.reveal(item) }
+        }
+        if item.state == .running { Button("Cancel Download") { panel.downloads.cancel(item) } }
+        if item.source != nil { Button("Copy Link") { panel.copyLink(item) } }
+        if item.state != .running {
+            Divider()
+            if item.state == .done, !isGone { Button("Move to Trash") { panel.downloads.trash(item) } }
+            Button("Remove from List") { panel.downloads.remove(item) }
+        }
+    }
+
+    private var icon: NSImage {
+        if item.state == .done, !isGone, let file = item.file { return NSWorkspace.shared.icon(forFile: file.path) }
+        return NSWorkspace.shared.icon(for: UTType(filenameExtension: item.file?.pathExtension ?? "") ?? .data)
+    }
+    private var isBad: Bool { if case .failed = item.state { true } else { false } }
+    private var detail: String {
+        func bytes(_ count: Int64) -> String { count.formatted(.byteCount(style: .file)) }
+        switch item.state {
+        case .running:
+            var parts = [item.total > 0 ? String(localized: "\(bytes(item.received)) of \(bytes(item.total))") : bytes(item.received)]
+            if let rate = item.rate, rate >= 1 {
+                parts.append(String(localized: "\(bytes(Int64(rate)))/s"))
+                if item.total > item.received {
+                    let left = Duration.seconds((Double(item.total - item.received) / rate).rounded(.up))
+                    parts.append(String(localized: "\(left.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))) left"))
+                }
+            }
+            return parts.joined(separator: " · ")
+        case .done:
+            if isGone { return String(localized: "Moved or deleted") }
+            return [bytes(item.total), item.source?.host()].compactMap(\.self).joined(separator: " · ")
+        case .stopped: return String(localized: "Cancelled")
+        case .failed(let reason): return reason
+        }
+    }
+}

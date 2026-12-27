@@ -38,6 +38,7 @@ final class Checks {
             case "--check-pull": await checks.layout { await checks.pulling($0) }
             case "--check-screen": await checks.layout { await checks.fullScreen($0) }
             case "--check-choices": await checks.choices()
+            case "--check-downloads": await checks.downloadsList()
             case "--check-report": await checks.report()
             case "--check-sync": await checks.sync()
             case "--check-home": await checks.homePage()
@@ -3366,6 +3367,13 @@ enum TestSite {
                     }
                     let path = request.split(separator: " ").dropFirst().first?.split(separator: "?").first.map(String.init) ?? ""
                     asked[path, default: 0] += 1
+                    // Two that are far from whole: one goes on waiting, the other breaks off.
+                    if path == "/big" || path == "/broken" {
+                        let head = "HTTP/1.1 200 OK\r\nContent-Disposition: attachment; filename=\(path.dropFirst()).bin\r\nContent-Type: application/octet-stream\r\nContent-Length: 4000000\r\nConnection: close\r\n\r\n"
+                        c.send(content: Data(head.utf8) + Data(count: 1_000_000), completion: .idempotent)
+                        if path == "/broken" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { c.cancel() } }
+                        return
+                    }
                     let body = pages[path].map { Data($0.utf8) } ?? files[path], extra = path == "/notes" ? "Content-Disposition: attachment; filename=notes.txt\r\n" : ""
                     let head = "HTTP/1.1 \(body == nil ? "404 Not Found" : "200 OK")\r\n\(extra)Content-Type: text/html; charset=utf-8\r\nContent-Length: \(body?.count ?? 0)\r\nCache-Control: \(path == "/kept.js" ? "max-age=9999" : "no-store")\r\nConnection: close\r\n\r\n"
                     let all = Data(head.utf8) + (body ?? Data())

@@ -14,7 +14,7 @@ final class Toolbar: NSView {
     /// By extension. Kept while it runs, because its popup hangs on it.
     private var own: [(id: String, button: ExtensionButton)] = []
     private let extensions = IconButton("puzzlepiece.extension", String(localized: "Extensions"))
-    private let downloads = IconButton("arrow.down.circle", String(localized: "Downloads"))
+    let downloads = DownloadButton("arrow.down.circle", String(localized: "Downloads"))
     private let profile = IconButton("person.crop.circle", String(localized: "Profile"))
     private let update = UpdateButton()
     private let more = IconButton("", "")
@@ -35,7 +35,7 @@ final class Toolbar: NSView {
         reload.makeMenu = { [weak browser] in browser?.reloadMenu() ?? NSMenu() }
         site.opensMenu(browser, #selector(BrowserWindow.showSite))
         extensions.opensMenu(self, #selector(openExtensions))
-        downloads.opensMenu(self, #selector(openDownloads))
+        downloads.opensMenu(browser, #selector(BrowserWindow.showDownloads))
         profile.opensMenu(self, #selector(openProfile))
         more.show(Self.dots, String(localized: "Menu"))
         more.opensMenu(self, #selector(openMenu))
@@ -104,10 +104,17 @@ final class Toolbar: NSView {
         browser.profile.extensions?.running[id]?.performAction(for: browser.selected)
     }
     func showDownloads() {
-        downloads.isHidden = browser.session.downloads.items.isEmpty
-        downloads.show(browser.session.downloads.isRunning ? "arrow.down.circle.dotted" : "arrow.down.circle", String(localized: "Downloads"))
-        needsLayout = true
+        let all = browser.session.downloads
+        // Also while its list is open, which hangs on it.
+        let isHidden = all.items.isEmpty && browser.downloadsPanel == nil
+        if downloads.isHidden != isHidden { (downloads.isHidden, needsLayout) = (isHidden, true) }
+        downloads.progress = all.fraction
+        // Dotted if it is not known how much there is to come.
+        downloads.show(all.isRunning && all.fraction == nil ? "arrow.down.circle.dotted" : "arrow.down.circle", String(localized: "Downloads"))
+        downloads.contentTintColor = all.hasNews ? .controlAccentColor : nil
     }
+    /// What a panel can hang on: the button, or the menu's if there is no room for it.
+    func anchor(_ button: NSView) -> NSView { !button.isHidden && !missing.contains(button) ? button : more }
     func showProfile() {
         let all = browser.session.profiles
         if browser.profile.id == nil { profile.show("hand.raised.circle", String(localized: "Private Window")) }
@@ -127,7 +134,6 @@ final class Toolbar: NSView {
     // MARK: Menus
 
     @objc private func openExtensions() { extensions.open(browser.extensionsMenu()) }
-    @objc private func openDownloads() { downloads.open(browser.session.downloads.menu()) }
     @objc private func openProfile() { profile.open(browser.profileMenu()) }
     @objc private func openMenu() { more.open(browser.menu()) }
     @objc private func openUpdate() {
@@ -331,6 +337,8 @@ class IconButton: NSButton {
     var closed: TimeInterval?
     private let size: CGFloat
     private var isForMenu = false
+    /// When the mouse button went down on it, while the click is being dealt with. Seconds since the Mac started.
+    private(set) var pressed: TimeInterval = .infinity
     init(_ symbol: String, _ name: String, size: CGFloat = 13) {
         self.size = size
         super.init(frame: .zero)
@@ -378,10 +386,20 @@ class IconButton: NSButton {
     /// through the button's own tracking, which would keep it pressed until the menu is gone.
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
-        if isForMenu { return Menus.next { [weak self] in if let self { _ = sendAction(action, to: target) } } }
+        let at = event.timestamp
+        if isForMenu {
+            return Menus.next { [weak self] in
+                guard let self else { return }
+                pressed = at
+                _ = sendAction(action, to: target)
+                pressed = .infinity
+            }
+        }
         // Not for the buttons that are part of a menu, which is a window that is never the main one.
         if window?.canBecomeMain == true { Menus.close() }
+        pressed = at
         super.mouseDown(with: event)
+        pressed = .infinity
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -427,17 +445,27 @@ class IconButton: NSButton {
     }
 }
 
+/// The button of the downloads, with a line under the arrow that fills as they arrive.
+final class DownloadButton: IconButton {
+    var progress: Double? { didSet { if progress != oldValue { needsDisplay = true } } }
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let progress else { return }
+        let width = bounds.width - 14
+        var line = NSRect(x: 7, y: isFlipped ? bounds.height - 5 : 3, width: width, height: 2)
+        NSColor.labelColor.withAlphaComponent(0.18).setFill()
+        NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
+        line.size.width = max(2, width * progress)
+        if isMirrored { line.origin.x = 7 + width - line.width }
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
+    }
+}
+
 /// The button of an extension, with the few letters it may show, such as how much was blocked.
 final class ExtensionButton: IconButton {
     var badge = "" { didSet { if badge != oldValue { needsDisplay = true } } }
     var makeMenu: (() -> NSMenu?)?
-    /// When the mouse button went down on it. Seconds since the Mac started.
-    private(set) var pressed: TimeInterval = .infinity
-    override func mouseDown(with event: NSEvent) {
-        pressed = event.timestamp
-        super.mouseDown(with: event)
-        pressed = .infinity
-    }
     override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
