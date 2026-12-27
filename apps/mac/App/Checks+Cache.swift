@@ -48,8 +48,10 @@ extension Checks {
         await load("news", "Tuesday")
         expect(TestSite.asked["/news"] == asked, "with heavy caching the site is not asked")
         window!.selected!.reload()
-        await until("but Reload asks") { window?.selected?.title == "Wednesday" }
+        await until("but Reload asks") { window?.selected?.title == "Wednesday" && window?.selected?.isLoading == false }
         UserDefaults.standard.removeObject(forKey: "caching")
+        // What has just arrived is written to disk a moment later, and would be back after deleting.
+        try? await Task.sleep(for: .seconds(1))
 
         if let kept = await store.cachedSites()?.first(where: { $0.name == "127.0.0.1" }) { await store.removeFiles(of: kept) }
         await until("a site’s files can be deleted") { (await store.cachedSites())?.contains { $0.name == "127.0.0.1" } == false }
