@@ -48,11 +48,11 @@ import UniformTypeIdentifiers
     var text: String {
         var parts = [what.trimmingCharacters(in: .whitespacesAndNewlines)]
         let email = email.trimmingCharacters(in: .whitespaces)
-        if !email.isEmpty { parts.append("Answer to: \(email)") }
+        if !email.isEmpty { parts.append("Reply to: \(email)") }
         func add(_ wanted: Bool, _ title: String, _ lines: [String]) { if wanted, !lines.isEmpty { parts.append(([title + ":"] + lines).joined(separator: "\n")) } }
         add(hasDetails, "App and Mac", details)
         add(hasExtensions, "Extensions", extensions)
-        add(hasTrail, "Done lately", trail)
+        add(hasTrail, "Recent actions", trail)
         add(hasCrash, "Last crash", crash?.lines ?? [])
         add(hasLog, "Errors in the log", log ?? ["…"])
         return parts.filter { !$0.isEmpty }.joined(separator: "\n\n")

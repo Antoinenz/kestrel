@@ -184,7 +184,7 @@ extension Session {
     func askToDelete(_ info: Profile, in window: NSWindow?) async {
         let alert = NSAlert()
         alert.messageText = String(localized: "Delete the profile “\(info.name)”?")
-        alert.informativeText = String(localized: "Its windows close, and its history, bookmarks, logins and extensions are deleted. This can’t be undone. Downloads stay.")
+        alert.informativeText = String(localized: "Its windows close, and its history, bookmarks, logins and extensions are deleted. This can’t be undone. Downloaded files are kept.")
         alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         if await alert.show(in: window) == .alertFirstButtonReturn { await delete(info) }
@@ -235,7 +235,7 @@ extension BrowserWindow {
         var own: [NSMenuItem] = []
         if profile.id == nil {
             let item = NSMenuItem(title: String(localized: "Private Window"), action: nil, keyEquivalent: "")
-            item.subtitle = String(localized: "Keeps no history and no cookies")
+            item.subtitle = String(localized: "No history or cookies")
             item.show(NSImage(systemSymbolName: "hand.raised.circle", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .regular)))
             own = [item, .separator()]
         }

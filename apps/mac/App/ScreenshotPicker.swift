@@ -106,7 +106,7 @@ final class ScreenshotPicker: NSView {
         (asked, next, pointed, pull, reach, target) = (nil, nil, nil, nil, nil, nil)
         // Something to start from. A drag beside it draws another one.
         chosen = kind == .area ? (bounds.insetBy(dx: bounds.width * 0.2, dy: bounds.height * 0.2).whole, false) : nil
-        bar.show(kind, can: canPick, kind == .area ? String(localized: "Drag to choose, scroll for more") : String(localized: "Click an element. ↑ takes more around it, ↓ less."))
+        bar.show(kind, can: canPick, kind == .area ? String(localized: "Drag to select. Scroll for more.") : String(localized: "Click an element. ↑ selects its parent, ↓ goes back."))
         window?.invalidateCursorRects(for: self)
         needsLayout = true
         if kind == .area, canScroll { ask("hold()") }
@@ -548,7 +548,7 @@ final class ScreenshotNotice: NSView {
         // Marked as left to right, or the two would change places in Arabic.
         let both = "\u{2066}\(canvas.width.formatted()) × \(canvas.height.formatted())\u{2069}", size = String(localized: "\(both) pixels")
         // A picture that is not all of it must say so.
-        detail.stringValue = isCut ? String(localized: "\(size). The page is too long for one picture, so its end is missing.") : size
+        detail.stringValue = isCut ? String(localized: "\(size). The page is too long for one image, so the end was cut off.") : size
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = isCut ? .labelColor : .secondaryLabelColor
         detail.isSelectable = false

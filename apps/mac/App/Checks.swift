@@ -1954,7 +1954,7 @@ final class Checks {
         certificates.accept(tab.webView!.serverTrust!, at: Certificates.place(next))
         window.go(to: next)
         await until("one whose certificate has changed is asked about again") { refused() != nil }
-        expect(texts(window.area).contains { $0.contains("another certificate") }, "which the page says")
+        expect(texts(window.area).contains { $0.contains("changed after you trusted it") }, "which the page says")
         await picture(window, "91-certificate-changed")
         tab.trustServer()
         await until("it opens then") { tab.trouble == nil && tab.title == "Other" && !tab.isLoading }
@@ -2742,7 +2742,7 @@ final class Checks {
         report.what = "The tab bar flickers when I open the tenth tab.\nIt should stay still."
         report.email = "tui@example.org"
         let text = report.text
-        expect(text.hasPrefix("The tab bar flickers") && text.contains("Answer to: tui@example.org") && text.contains(AppDelegate.version) && text.contains("Done lately:"), "it has the words, the versions and the trail")
+        expect(text.hasPrefix("The tab bar flickers") && text.contains("Reply to: tui@example.org") && text.contains(AppDelegate.version) && text.contains("Recent actions:"), "it has the words, the versions and the trail")
         for word in [NSUserName(), NSFullUserName(), ProcessInfo.processInfo.hostName, "127.0.0.1", "Article"] { expect(!text.contains(word), "it does not have “\(word)”") }
         report.hasDetails = false
         report.hasTrail = false

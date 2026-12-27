@@ -83,9 +83,9 @@ final class Screenshot {
                 let alert = NSAlert()
                 alert.messageText = String(localized: "The screenshot could not be saved")
                 alert.informativeText = switch error {
-                case Problem.page: String(localized: "The page did not answer, or changed in the meantime.")
-                case Problem.room: String(localized: "There is not enough free space for it on this Mac.")
-                case Problem.file: String(localized: "It could not be written to the folder “\(FileManager.default.displayName(atPath: browser.session.downloads.folder.path))”.")
+                case Problem.page: String(localized: "The page didn’t respond, or changed during the capture.")
+                case Problem.room: String(localized: "There isn’t enough free space on this Mac.")
+                case Problem.file: String(localized: "It couldn’t be saved to the folder “\(FileManager.default.displayName(atPath: browser.session.downloads.folder.path))”.")
                 default: error.localizedDescription
                 }
                 if !Session.isCheck { _ = await alert.beginSheetModal(for: browser.window) }

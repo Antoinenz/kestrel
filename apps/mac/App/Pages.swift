@@ -6,7 +6,7 @@ final class PrivatePage: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         addCentered([NSTextField.heading(String(localized: "Private Window")),
-                     NSTextField.text(String(localized: "History, cookies and site data are forgotten when you close the last private window. Downloads stay."))])
+                     NSTextField.text(String(localized: "History, cookies and site data are deleted when you close the last private window. Downloaded files are kept."))])
     }
     required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
@@ -48,14 +48,14 @@ final class MessagePage: NSView {
         switch trouble {
         case .crashed:
             title.stringValue = String(localized: "This page stopped working")
-            detail.stringValue = String(localized: "It stopped twice in a short time, so it was not loaded again.")
+            detail.stringValue = String(localized: "It crashed twice in a short time, so it was not reloaded.")
             button.title = String(localized: "Load It Again")
         case .failed(let url, _, _?):
             let host = url.host() ?? ""
             title.stringValue = String(localized: "This connection is not private")
             detail.stringValue = isChanged
-                ? String(localized: "\(host) has another certificate than when you decided to trust it, and your Mac doesn’t know the new one either. It may have been renewed. Or somebody pretends to be \(host), and could read what you send.")
-                : String(localized: "Your Mac doesn’t trust the certificate of \(host), so somebody could pretend to be it and read what you send. Devices of your own, such as a router or a server at home, often have such a certificate. Go on only if you expected this.")
+                ? String(localized: "The certificate for \(host) changed after you trusted it, and your Mac doesn’t trust the new one. It may have been renewed, or someone may be pretending to be \(host) to read what you send.")
+                : String(localized: "Your Mac doesn’t trust the certificate for \(host), so someone could be impersonating it and reading what you send. Routers and home servers often use certificates like this. Continue only if you expected it.")
             button.title = String(localized: "Try Again")
             more.isHidden = false
         case .failed(let url, let reason, nil):

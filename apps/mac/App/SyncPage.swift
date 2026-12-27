@@ -31,12 +31,12 @@ struct SyncPage: View {
 
     @ViewBuilder private var signedOut: some View {
         Choices("Account:") {
-            if syncer.problem == .SignedOut { Text("This Mac was signed out. Sign in again to go on.") }
+            if syncer.problem == .SignedOut { Text("This Mac was signed out. Sign in again to keep syncing.") }
             HStack {
                 Button("Create Account…") { ask(.create) }
                 Button("Sign In…") { ask(.signIn) }
             }
-            Note("Keeps your profiles, bookmarks and history the same on all your Macs. They are locked before they leave this Mac, so the server can’t read them.")
+            Note("Sync profiles, bookmarks and history between your Macs. They are encrypted on this Mac first, so the server can’t read them.")
             Button("What the Server Keeps") { AppDelegate.shared?.showPrivacy() }.buttonStyle(.link)
         }
     }
@@ -45,14 +45,14 @@ struct SyncPage: View {
         Choices("Account:") {
             Text(verbatim: email)
             state
-            if syncer.problem == .Tampered { Button("Merge Again From the Start") { Task { await syncer.startOver() } } } else {
+            if syncer.problem == .Tampered { Button("Sync Everything Again") { Task { await syncer.startOver() } } } else {
                 Button("Sync Now") { Task { await syncer.sync() } }.disabled(syncer.isRunning)
             }
         }
         Choices("Sync:") {
             Toggle("Bookmarks", isOn: $bookmarks)
             Toggle("History", isOn: $history)
-            Note("The last 90 days. Older pages stay on the Mac they are on.").padding(.leading, 20)
+            Note("The last 90 days. Older history stays on each Mac.").padding(.leading, 20)
         }
         .onChange(of: [bookmarks, history]) { Task { await syncer.sync() } }
         Divider()
@@ -66,7 +66,7 @@ struct SyncPage: View {
                     Spacer()
                     if !device.isThis {
                         Button("Sign Out") { Task { _ = try? await syncer.ask { try $0.removeDevice(id: device.id) }; await load() } }
-                            .help("It keeps what it has, and gets nothing new.")
+                            .help("It keeps its data but stops syncing.")
                     }
                 }
                 .frame(width: 330)
@@ -76,7 +76,7 @@ struct SyncPage: View {
         Choices("Security:") {
             HStack {
                 Button("Change Password…") { ask(.password) }
-                if let info { Button(info.hasCodes ? "Turn Off Codes…" : "Ask for a Code Too…") { ask(info.hasCodes ? .stopCodes : .startCodes) } }
+                if let info { Button(info.hasCodes ? "Turn Off Two-Factor Codes…" : "Turn On Two-Factor Codes…") { ask(info.hasCodes ? .stopCodes : .startCodes) } }
             }
             HStack {
                 Button("Sign Out…") { isLeaving = true }

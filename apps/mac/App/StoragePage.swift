@@ -31,7 +31,7 @@ struct StoragePage: View {
                     Picker("Profile:", selection: $profile) { ForEach(session.profiles.all, id: \.id) { Text(verbatim: $0.name).tag($0.id) } }.labelsHidden().fixedSize()
                 }
             }
-            Choices("Saved files:") { saved }
+            Choices("Cached files:") { saved }
         }
         .onChange(of: caching) { Settings.caching.apply() }
         .onAppear { if session.profiles[profile] == nil { profile = session.front?.profile.id ?? session.profiles.all[0].id } }
@@ -40,9 +40,9 @@ struct StoragePage: View {
 
     private func note(_ one: Caching) -> Note {
         switch one {
-        case .less: Note("Up to 75 MB for each profile. Sites have to be fetched again more often.")
-        case .standard: Note("Up to 1 GB for each profile, which is the most there is. Each site says how long its files stay good.")
-        case .heavy: Note("Up to 1 GB as well. Pages opened from the address field or a bookmark show the saved copy without asking the site, so they can be out of date until you reload.")
+        case .less: Note("Up to 75 MB per profile. Pages are downloaded again more often.")
+        case .standard: Note("Up to 1 GB per profile, the maximum. Each site decides how long its files stay valid.")
+        case .heavy: Note("Up to 1 GB per profile. Pages opened from the address field or a bookmark use the cached copy without checking the site, so they can be out of date until you reload.")
         }
     }
 
@@ -50,7 +50,7 @@ struct StoragePage: View {
         let total = (sites ?? []).reduce(0) { $0 + $1.bytes }
         // Above the list, so that the name on the left is level with the first line.
         HStack {
-            Text(sites == nil ? "" : "\(Self.size(total)) in all").foregroundStyle(.secondary)
+            Text(sites == nil ? "" : "\(Self.size(total)) total").foregroundStyle(.secondary)
             Spacer()
             Button("Delete All") { remove(nil) }.disabled(sites?.isEmpty != false)
         }
@@ -66,13 +66,13 @@ struct StoragePage: View {
             } else if isReading {
                 ProgressView().controlSize(.small)
             } else {
-                Text(sites == nil ? "macOS doesn’t say what is saved" : "Nothing is saved").foregroundStyle(.secondary)
+                Text(sites == nil ? "macOS doesn’t list the cached files" : "No cached files").foregroundStyle(.secondary)
             }
         }
         .frame(width: 330, height: 190)
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
-        Note("Listed by where the files came from, which is not always the site you were on. Sites stay signed in when their files are deleted.")
+        Note("Listed by the server each file came from. Deleting files doesn’t sign you out.")
     }
 
     private func row(_ site: CachedSite) -> some View {

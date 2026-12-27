@@ -13,10 +13,10 @@ extension BrowserWindow {
         span.addItems(withTitles: spans.map(\.0))
         let history = NSButton(checkboxWithTitle: String(localized: "History"), target: nil, action: nil)
         let cookies = NSButton(checkboxWithTitle: String(localized: "Cookies and other site data"), target: nil, action: nil)
-        let files = NSButton(checkboxWithTitle: String(localized: "Saved copies of pictures and files"), target: nil, action: nil)
+        let files = NSButton(checkboxWithTitle: String(localized: "Cached images and files"), target: nil, action: nil)
         for box in [history, cookies, files] { box.state = .on }
         // These are settings rather than traces, so only for who asks.
-        let choices = NSButton(checkboxWithTitle: String(localized: "Permissions, zoom and sound of sites"), target: nil, action: nil)
+        let choices = NSButton(checkboxWithTitle: String(localized: "Site permissions, zoom and sound"), target: nil, action: nil)
         choices.state = .off
         let stack = NSStackView(views: [span, history, cookies, files, choices])
         (stack.orientation, stack.alignment, stack.spacing) = (.vertical, .leading, 8)
@@ -24,7 +24,7 @@ extension BrowserWindow {
 
         let alert = NSAlert()
         alert.messageText = String(localized: "Delete browsing data?")
-        alert.informativeText = String(localized: "Without its cookies, a site no longer knows that you are signed in. Bookmarks and downloads stay.")
+        alert.informativeText = String(localized: "Deleting cookies signs you out of sites. Bookmarks and downloads are kept.")
         alert.accessoryView = stack
         alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
@@ -40,8 +40,8 @@ extension BrowserWindow {
 
     func deleteSite(_ host: String) {
         let alert = NSAlert()
-        alert.messageText = String(localized: "Delete everything \(host) has saved?")
-        alert.informativeText = String(localized: "If you are signed in there, you will be signed out. The history stays.")
+        alert.messageText = String(localized: "Delete all data from \(host)?")
+        alert.informativeText = String(localized: "You will be signed out of this site. History is kept.")
         alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         Task {

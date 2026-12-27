@@ -247,12 +247,12 @@ struct SiteView: View {
     private var words: (title: String, symbol: String, isBad: Bool) {
         switch panel.connection {
         case .encrypted: (String(localized: "Connection is encrypted"), "lock.fill", false)
-        case .mixed: (String(localized: "Parts of this page came unencrypted"), "lock.open.fill", true)
+        case .mixed: (String(localized: "Parts of this page are not encrypted"), "lock.open.fill", true)
         case .accepted: (String(localized: "Encrypted, untrusted certificate"), "lock.trianglebadge.exclamationmark.fill", true)
         case .plain: (String(localized: "Connection is not encrypted"), "lock.open.fill", true)
-        case .here: (String(localized: "Comes from this Mac"), "desktopcomputer", false)
+        case .here: (String(localized: "Served from this Mac"), "desktopcomputer", false)
         case .file: (String(localized: "A file on this Mac"), "doc", false)
-        case .own: (String(localized: "Not from the web"), "puzzlepiece.extension", false)
+        case .own: (String(localized: "Not a web page"), "puzzlepiece.extension", false)
         case .failed: (String(localized: "This page could not be opened"), "exclamationmark.triangle.fill", true)
         }
     }
@@ -268,7 +268,7 @@ struct SiteView: View {
             HStack {
                 heading("Permissions")
                 Spacer()
-                if panel.hasChoices { Button("Reset", action: panel.reset).buttonStyle(.link).font(.caption).help("Back to how every site starts") }
+                if panel.hasChoices { Button("Reset", action: panel.reset).buttonStyle(.link).font(.caption).help("Reset to the defaults") }
             }
             ForEach(panel.permissions, id: \.self) { row(for: $0) }
             line("plus.magnifyingglass", String(localized: "Zoom")) {
@@ -281,12 +281,12 @@ struct SiteView: View {
                 .buttonStyle(.borderless)
             }
             ForEach(panel.permissions.filter { panel.refused.contains($0) && panel.choices[$0] != .block }, id: \.self) { one in
-                note(one == .camera ? "macOS does not let this app use the camera." : one == .microphone ? "macOS does not let this app use the microphone." : "macOS does not tell this app where you are.", "Open Settings…") {
+                note(one == .camera ? "macOS is blocking this app from using the camera." : one == .microphone ? "macOS is blocking this app from using the microphone." : "macOS is blocking this app from seeing your location.", "Open Settings…") {
                     let page = one == .camera ? "Privacy_Camera" : one == .microphone ? "Privacy_Microphone" : "Privacy_LocationServices"
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)") { NSWorkspace.shared.open(url) }
                 }
             }
-            if panel.needsReload { note("Takes effect when the page is loaded again.", "Reload", panel.reload) }
+            if panel.needsReload { note("Reload the page to apply this.", "Reload", panel.reload) }
             if panel.isPrivate { Text("Forgotten when the last private window closes.").font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -328,14 +328,14 @@ struct SiteView: View {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
                     fact("Memory", panel.megabytes > 0 ? (Int64(panel.megabytes) * 1_048_576).formatted(.byteCount(style: .memory)) : nil)
-                    fact("CPU", panel.load?.formatted(.percent.precision(.fractionLength(0)))).help("Of one processor core")
+                    fact("CPU", panel.load?.formatted(.percent.precision(.fractionLength(0)))).help("Percent of one CPU core")
                     fact("Load time", panel.facts?.time.map(short))
                 }
                 // A file asks nobody for anything.
                 if panel.site != nil {
                     GridRow {
                         fact("Loaded", panel.facts.map { (Int64($0.bytes)).formatted(.byteCount(style: .file)) + ($0.silent > 0 ? "+" : "") }).help(loaded)
-                        fact("Requests", panel.facts.map { $0.requests.formatted() + ($0.isCut ? "+" : "") }).help("Without those of frames inside the page")
+                        fact("Requests", panel.facts.map { $0.requests.formatted() + ($0.isCut ? "+" : "") }).help("Requests from frames inside the page are not counted")
                         fact("Hosts", panel.facts?.hosts.count.formatted())
                     }
                 }
@@ -350,7 +350,7 @@ struct SiteView: View {
     }
     private var loaded: String {
         let silent = panel.facts?.silent ?? 0
-        return silent > 0 ? String(localized: "Over the network. \(silent) requests went to sites that don’t say how much they sent.") : String(localized: "Over the network, without what was still here from before")
+        return silent > 0 ? String(localized: "Downloaded over the network. \(silent) requests didn’t report their size.") : String(localized: "Downloaded over the network. Cached files are not counted.")
     }
     private func fact(_ name: LocalizedStringKey, _ value: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -365,7 +365,7 @@ struct SiteView: View {
             Button { panel.showsHosts.toggle() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: panel.showsHosts ? "chevron.down" : "chevron.forward").font(.caption2.weight(.semibold)).frame(width: 10).accessibilityHidden(true)
-                    Text("Where it was loaded from")
+                    Text("Loaded from")
                     Spacer()
                 }
                 .contentShape(.rect)

@@ -155,7 +155,7 @@ struct ImportView: View {
                     .labelsHidden().fixedSize()
                 }
                 if source?.kind != .file {
-                    Choices("Bring over:") {
+                    Choices("Import:") {
                         Toggle("Bookmarks", isOn: $wanted.bookmarks)
                         Toggle("History", isOn: $wanted.history)
                         if source?.kind == .safari {
@@ -188,7 +188,7 @@ struct ImportView: View {
 
     @ViewBuilder private var message: some View {
         switch state {
-        case .asking: Text("Nothing changes in the other browser. Passwords stay there, too.").foregroundStyle(.secondary)
+        case .asking: Text("The other browser is not changed. Passwords are not imported.").foregroundStyle(.secondary)
         case .working: ProgressView().controlSize(.small)
         case .done(let new, let missed):
             VStack(alignment: .leading, spacing: 4) {
@@ -198,12 +198,12 @@ struct ImportView: View {
             .symbolRenderingMode(.multicolor)
         case .notAllowed:
             VStack(alignment: .leading, spacing: 8) {
-                Text("macOS protects the data of Safari. Allow this app under Full Disk Access, open it again, and import once more. You can take the permission back afterwards.")
+                Text("macOS protects Safari’s data. Give this app Full Disk Access, reopen it and import again. You can remove the access afterwards.")
                 Button("Open Full Disk Access…") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
                 }
             }
-        case .failed(let reason): Text("That didn’t work: \(reason)")
+        case .failed(let reason): Text("Import failed: \(reason)")
         }
     }
 
@@ -214,13 +214,13 @@ struct ImportView: View {
         if new.pages > 0 { good.append("^[\(new.pages) page](inflect: true) of history") }
         if tabs > 0 { good.append("^[\(tabs) tab](inflect: true) in ^[\(windows) window](inflect: true)") }
         if sites > 0 { good.append("Cookies of ^[\(sites) site](inflect: true)") }
-        if good.isEmpty, new.missed.isEmpty { good = ["Everything was here already."] }
+        if good.isEmpty, new.missed.isEmpty { good = ["Nothing new to import."] }
         let missed = new.missed.map { part -> LocalizedStringKey in
             switch part {
             case .bookmarks: "The bookmarks could not be read."
             case .history: "The history could not be read."
             case .tabs: "The open tabs could not be read."
-            case .cookies: "The cookies could not be brought over."
+            case .cookies: "The cookies could not be imported."
             }
         }
         return .done(good, missed)
@@ -236,7 +236,7 @@ struct ImportView: View {
     private func choose() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.html]
-        panel.message = String(localized: "Choose the file that the other browser saved its bookmarks to.")
+        panel.message = String(localized: "Choose the bookmarks file exported from the other browser.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         browsers.removeAll { $0.kind == .file }
         browsers.append(OtherBrowser(kind: .file, name: url.lastPathComponent, folder: url.path))

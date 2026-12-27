@@ -67,7 +67,7 @@ struct LibraryView: View {
                 if !text.isEmpty { ContentUnavailableView.search(text: text) } else if kind == .history {
                     ContentUnavailableView("No history yet", systemImage: "clock")
                 } else {
-                    ContentUnavailableView("No bookmarks yet", systemImage: "star", description: Text("The star in the address field adds the page you are on."))
+                    ContentUnavailableView("No bookmarks yet", systemImage: "star", description: Text("Click the star in the address field to bookmark a page."))
                 }
             }
         }

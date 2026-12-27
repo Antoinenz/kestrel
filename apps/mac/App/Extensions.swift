@@ -122,7 +122,7 @@ import WebKit
         showButtons()
         guard let trouble = troubles[id] else { return }
         let alert = NSAlert()
-        (alert.messageText, alert.informativeText) = (String(localized: "“\(one.name)” did not start again"), trouble)
+        (alert.messageText, alert.informativeText) = (String(localized: "“\(one.name)” couldn’t be restarted"), trouble)
         await alert.show(in: window)
     }
     /// When the profile is deleted.
@@ -196,16 +196,16 @@ import WebKit
     static func explain(_ permissions: Set<WKWebExtension.Permission>, _ sites: Set<WKWebExtension.MatchPattern>) -> String {
         var lines: [String] = []
         if sites.contains(where: { $0.matchesAllHosts || $0.matchesAllURLs }) {
-            lines.append(String(localized: "It can read and change every page you open, also what you type there, such as passwords."))
+            lines.append(String(localized: "It can read and change every page you open, including what you type, such as passwords."))
         } else if !sites.isEmpty {
             lines.append(String(localized: "It can read and change pages of: \(sites.compactMap(\.host).sorted().formatted(.list(type: .and)))"))
         }
         let words: [(WKWebExtension.Permission, String)] = [
             (.tabs, String(localized: "It can see the addresses and titles of your tabs.")), (.cookies, String(localized: "It can read cookies.")),
-            (.clipboardWrite, String(localized: "It can write to the clipboard.")), (.nativeMessaging, String(localized: "It can talk to its app on this Mac.")),
+            (.clipboardWrite, String(localized: "It can write to the clipboard.")), (.nativeMessaging, String(localized: "It can communicate with its app on this Mac.")),
         ]
         lines += words.filter { permissions.contains($0.0) }.map(\.1)
-        return lines.isEmpty ? String(localized: "It asks for no access to your pages.") : lines.joined(separator: "\n")
+        return lines.isEmpty ? String(localized: "It doesn’t ask for access to your pages.") : lines.joined(separator: "\n")
     }
 
     // MARK: Finding

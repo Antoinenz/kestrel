@@ -26,7 +26,7 @@ struct PageSource {
 final class SourceReader: NSObject, WKURLSchemeHandler {
     func webView(_ view: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url, let source = (view.navigationDelegate as? Tab)?.source, source.url == url, task.request.mainDocumentURL == url else {
-            let text = String(localized: "Open the page itself, and view its source from there.")
+            let text = String(localized: "Open the page, then view its source.")
             return task.didFailWithError(NSError(domain: PageSource.scheme, code: 1, userInfo: [NSLocalizedDescriptionKey: text]))
         }
         task.didReceive(URLResponse(url: url, mimeType: "text/plain", expectedContentLength: source.data.count, textEncodingName: source.encoding))

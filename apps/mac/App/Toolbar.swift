@@ -142,7 +142,7 @@ final class Toolbar: NSView {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let title = menu.addItem(withTitle: String(localized: "Version \(release.version) Is Ready"), action: nil, keyEquivalent: "")
-        title.subtitle = String(localized: "It is put in place when you quit")
+        title.subtitle = String(localized: "Installs when you quit")
         title.isEnabled = false
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Relaunch Now"), action: #selector(AppDelegate.relaunchToUpdate), keyEquivalent: "")

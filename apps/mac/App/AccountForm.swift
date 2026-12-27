@@ -116,15 +116,15 @@ extension SyncError {
     var message: LocalizedStringKey {
         switch self {
         case .Offline: "The server can’t be reached."
-        case .Wrong: "That isn’t right. Check what you typed."
+        case .Wrong: "The server didn’t accept that. Check what you typed."
         case .WeakPassword: "The password is too short."
         case .SignedOut: "This Mac is no longer signed in."
-        case .Prove: "That took too long. Type your password again."
+        case .Prove: "That took too long. Enter your password again."
         case .Slow: "Too many tries. Wait 15 minutes."
-        case .Full: "Your account is full. Older things stay on this Mac."
-        case .Closed: "New accounts can’t be made at the moment."
-        case .Tampered: "What the server has doesn’t match what your devices have sent. Nothing was changed on this Mac."
-        case .Broken: "Something went wrong. Try again later."
+        case .Full: "Your account is full. Older items are only kept on this Mac."
+        case .Closed: "New accounts can’t be created right now."
+        case .Tampered: "The server’s data doesn’t match what your devices sent. Nothing on this Mac was changed."
+        case .Broken: "The request failed. Try again later."
         }
     }
 }
@@ -182,33 +182,33 @@ struct AccountView: View {
     private var title: LocalizedStringKey {
         switch (form.purpose, form.step) {
         case (.create, .done): "Your account is ready"
-        case (.startCodes, .done): "Codes are on"
+        case (.startCodes, .done): "Two-factor codes are on"
         case (_, .keep): "Keep your recovery code"
-        case (_, .mail): "Look into your email"
-        case (_, .second): "Code from your app"
-        case (_, .setUp): "Add it to your app"
+        case (_, .mail): "Check your email"
+        case (_, .second): "Enter your code"
+        case (_, .setUp): "Set up your authenticator app"
         case (.create, _): "Create an account"
         case (.signIn, _): "Sign in"
         case (.forgot, _): "Set a new password"
         case (.password, _): "Change your password"
-        case (.startCodes, _), (.stopCodes, _): "Is it you?"
+        case (.startCodes, _), (.stopCodes, _): "Confirm your password"
         case (.delete, _): "Delete your account?"
         }
     }
     private var explanation: LocalizedStringKey? {
         switch (form.purpose, form.step) {
         case (.create, .done): "Sign in on your other Macs with the same email address and password."
-        case (.startCodes, .done): "From now on, signing in needs your password and a code. If you lose your phone, the recovery code works too."
-        case (_, .keep): "It is the only way back into your account if you forget your password. Write it down, or put it into a password manager."
-        case (_, .mail): "A code is on its way to \(form.email). If you have an account already, the email says so."
-        case (_, .second): "Type the code that your app shows for this account."
-        case (_, .setUp): "Scan this with an app that shows codes, such as a password manager on your phone. Then type the code it shows."
-        case (.create, _): "Your password also locks what you sync. With a good one nobody else can read it, not even whoever runs the server."
+        case (.startCodes, .done): "Signing in now needs your password and a code. If you lose your phone, use your recovery code."
+        case (_, .keep): "If you forget your password, this code is the only way back into your account. Write it down or save it in a password manager."
+        case (_, .mail): "A code was sent to \(form.email). If you already have an account, the email will say so."
+        case (_, .second): "Enter the code your authenticator app shows for this account."
+        case (_, .setUp): "Scan this with an authenticator app or a password manager, then enter the code it shows."
+        case (.create, _): "Your password also encrypts what you sync, so use a long one. A short one could be guessed by whoever runs the server."
         case (.signIn, _): nil
-        case (.forgot, _): "You need the recovery code from when you made the account. Your other Macs will have to sign in again."
-        case (.password, _): "Your other Macs will have to sign in again."
-        case (.startCodes, _), (.stopCodes, _): "Type your password to go on."
-        case (.delete, _): "Everything on the server is deleted, and your other Macs stop syncing. What is on your Macs stays there."
+        case (.forgot, _): "You need the recovery code you saved when you created the account. Your other Macs will need to sign in again."
+        case (.password, _): "Your other Macs will need to sign in again."
+        case (.startCodes, _), (.stopCodes, _): "Enter your password to continue."
+        case (.delete, _): "This deletes everything on the server, and your other Macs stop syncing. Data on your Macs is kept."
         }
     }
     private var button: LocalizedStringKey {
@@ -245,7 +245,7 @@ struct AccountView: View {
                 if [.create, .password, .forgot].contains(form.purpose) {
                     GridRow {
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                        Text("At least \(AccountForm.shortest) characters. A few words in a row are good.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text("At least \(AccountForm.shortest) characters. Several words work well.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if form.purpose == .create {
@@ -271,7 +271,7 @@ struct AccountView: View {
                     }
                     Button("Save…") { save() }
                 }
-                Toggle("If I lose my password and this code, nobody can bring my data back.", isOn: $form.hasKept).toggleStyle(.checkbox).fixedSize(horizontal: false, vertical: true)
+                Toggle("I understand that without my password or this code, my data can’t be recovered.", isOn: $form.hasKept).toggleStyle(.checkbox).fixedSize(horizontal: false, vertical: true)
             }
         case .setUp:
             VStack(spacing: 12) {

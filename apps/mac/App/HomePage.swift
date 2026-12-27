@@ -26,7 +26,7 @@ final class HomePage: NSView {
     private var spots: [NSRect] = []
     /// Only for a profile that has nothing to show yet.
     private lazy var welcome: NSView = addCentered([
-        NSTextField.text(String(localized: "The sites you visit often will be here.")),
+        NSTextField.text(String(localized: "Sites you visit often appear here.")),
         NSButton(title: Command.importData.title, target: NSApp.delegate, action: Command.importData.action),
     ])
 
@@ -213,8 +213,8 @@ final class HomePage: NSView {
     private func resetSites() {
         guard let browser, browser.window.attachedSheet == nil else { return }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Show the sites you visit the most again?")
-        alert.informativeText = String(localized: "What you added, renamed or moved here is undone, and sites you removed can come back.")
+        alert.messageText = String(localized: "Reset to your most visited sites?")
+        alert.informativeText = String(localized: "This undoes your changes to this list. Removed sites can appear again.")
         alert.addButton(withTitle: String(localized: "Reset")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         Task {

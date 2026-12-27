@@ -2,7 +2,7 @@ import AppKit
 
 /// What a newer version brings, and the choice of having it now.
 final class UpdateView: NSView {
-    private let sign = NSImageView(), title: NSTextField, about = NSTextField(wrappingLabelWithString: String(localized: "Your tabs come back after relaunching."))
+    private let sign = NSImageView(), title: NSTextField, about = NSTextField(wrappingLabelWithString: String(localized: "Your tabs will reopen after relaunch."))
     let notes = NSTextView.scrollableTextView()
     private var later: NSButton!, now: NSButton!
     private let answer: (_ now: Bool) -> Void

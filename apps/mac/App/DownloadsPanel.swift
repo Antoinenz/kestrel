@@ -101,7 +101,7 @@ struct DownloadsView: View {
             HStack(spacing: 10) {
                 Text("Downloads").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if items.contains(where: { $0.state != .running }) { Button("Clear", action: panel.downloads.clear).buttonStyle(.link).help("Take what has ended off the list. The files stay.") }
+                if items.contains(where: { $0.state != .running }) { Button("Clear", action: panel.downloads.clear).buttonStyle(.link).help("Remove finished downloads from the list. The files are kept.") }
                 Button(action: panel.openFolder) { Image(systemName: "folder") }.buttonStyle(.borderless).help("Open Downloads Folder").accessibilityLabel("Open Downloads Folder")
             }
             .padding(.horizontal, 14).padding(.vertical, 10)

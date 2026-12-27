@@ -60,7 +60,7 @@ private struct ExtensionsList: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(height: 320)
-            Text("Extensions made for Safari work here. Private windows use only those you allow there.").font(.callout).foregroundStyle(.secondary)
+            Text("Safari extensions work here. In private windows, only the ones you allow run.").font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("More in the App Store…") { NSWorkspace.shared.open(URL(string: "macappstore://apps.apple.com/story/id1377753262")!) }
                 Button("Add from a Folder or ZIP…") { isAdding = true }
@@ -110,7 +110,7 @@ private struct ExtensionsList: View {
             if let known = row.known {
                 Toggle("Show in the toolbar", isOn: Binding { known.isInToolbar } set: { extensions.setInToolbar(row.id, $0) }).disabled(!known.isOn)
                 Toggle("Allow in private windows", isOn: Binding { known.isInPrivate == true } set: { extensions.setInPrivate(row.id, $0) }).disabled(!known.isOn)
-                    .help("It can then see what you do there, and keeps what it saves from there with the rest.")
+                    .help("It will see what you do in private windows. What it saves there is kept with its other data.")
                 HStack {
                     if let url = extensions.running[row.id]?.optionsPageURL { Button("Options…") { AppDelegate.shared?.visit(url) } }
                     if known.isOn { Button("Restart") { Task { await extensions.restart(row.id, in: window) } }.disabled(extensions.restarting.contains(row.id)) }
@@ -125,7 +125,7 @@ private struct ExtensionsList: View {
         Task {
             let alert = NSAlert()
             alert.messageText = one.isFromSafari ? String(localized: "Turn off “\(one.name)” and delete its data?") : String(localized: "Remove “\(one.name)” and its data?")
-            alert.informativeText = String(localized: "What it has saved in this browser is lost, such as its settings and that you are signed in. Safari isn’t changed.")
+            alert.informativeText = String(localized: "Its data in this browser, such as settings and sign-ins, will be deleted. Safari is not affected.")
             alert.addButton(withTitle: one.isFromSafari ? String(localized: "Delete Data") : String(localized: "Remove")).hasDestructiveAction = true
             alert.addButton(withTitle: String(localized: "Cancel"))
             if await alert.show(in: window) == .alertFirstButtonReturn { await extensions.remove(one.id) }

@@ -21,7 +21,7 @@ struct ReportView: View {
         VStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green).accessibilityHidden(true)
             Text("Thank you").font(.title2.weight(.semibold))
-            Text(report.email.isEmpty ? "The report has arrived." : "The report has arrived. If there is something to say about it, you get an email.")
+            Text(report.email.isEmpty ? "Report sent." : "Report sent. You’ll get an email if there is a reply.")
                 .foregroundStyle(.secondary)
             Button("Done") { close(true) }.keyboardShortcut(.defaultAction).padding(.top, 8)
         }
@@ -37,7 +37,7 @@ struct ReportView: View {
                         .frame(height: 110)
                         .background(alignment: .topLeading) {
                             if report.what.isEmpty {
-                                Text("What did you do, and what happened instead of what you expected?").foregroundStyle(.tertiary).padding(.vertical, 6).padding(.horizontal, 7)
+                                Text("What did you do, and what went wrong?").foregroundStyle(.tertiary).padding(.vertical, 6).padding(.horizontal, 7)
                             }
                         }
                         .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
@@ -46,20 +46,20 @@ struct ReportView: View {
                         .alignmentGuide(.firstTextBaseline) { _ in 19 }
                 }
                 Choices("Pictures:") { pictures }
-                Choices("Send along:") {
-                    Toggle("The version of the app, and what Mac it runs on", isOn: $report.hasDetails)
-                    Toggle("What you clicked last, without names or addresses", isOn: $report.hasTrail)
-                    if let crash = report.crash { Toggle("The last crash, \(crash.time.formatted(.relative(presentation: .named)))", isOn: $report.hasCrash) }
-                    if report.hasAnyExtensions { Toggle("Which extensions are on", isOn: $report.hasExtensions) }
-                    Toggle("Errors from the log", isOn: $report.hasLog)
-                    if report.hasLog { Note("Addresses are taken out, but other words from a site can be in it. Have a look below before you send it.").padding(.leading, 20) }
+                Choices("Include:") {
+                    Toggle("App version and Mac model", isOn: $report.hasDetails)
+                    Toggle("Recent clicks, without names or addresses", isOn: $report.hasTrail)
+                    if let crash = report.crash { Toggle("Last crash, \(crash.time.formatted(.relative(presentation: .named)))", isOn: $report.hasCrash) }
+                    if report.hasAnyExtensions { Toggle("Enabled extensions", isOn: $report.hasExtensions) }
+                    Toggle("Errors from the app’s log", isOn: $report.hasLog)
+                    if report.hasLog { Note("Web addresses are removed, but words from sites you visited can remain. Check the text below before sending.").padding(.leading, 20) }
                 }
                 Choices("Your email:") {
                     TextField("Your email:", text: $report.email, prompt: Text("Optional")).labelsHidden().frame(width: 240)
-                    Note("Only if you want an answer.")
+                    Note("Only needed if you want a reply.")
                 }
             }
-            DisclosureGroup("Everything that is sent", isExpanded: $showsAll) {
+            DisclosureGroup("Full report text", isExpanded: $showsAll) {
                 ScrollView {
                     Text(verbatim: report.text).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
@@ -87,7 +87,7 @@ struct ReportView: View {
                 Button("Open an Issue on GitHub Instead…") { AppDelegate.shared?.openIssue() }.buttonStyle(.link)
             }
         } else {
-            Text("Sealed on this Mac, so that only the maker of \(Report.name) can read it. It doesn’t say who you are, unless you do.").foregroundStyle(.secondary)
+            Text("Encrypted on this Mac so only the developer of \(Report.name) can read it. It is anonymous unless you add your details.").foregroundStyle(.secondary)
         }
     }
 
@@ -147,9 +147,9 @@ struct ReportView: View {
                 state = .sent
             } catch {
                 state = switch error {
-                case .tooMany: .failed("Many reports have come from here. Please try again in an hour.")
-                case .full: .failed("There is no room for more reports right now. Please try again later.")
-                case .unreachable: .failed("The report could not be sent. It stays here, so you can try again later.")
+                case .tooMany: .failed("Too many reports from this connection. Try again in an hour.")
+                case .full: .failed("The report server is full. Try again later.")
+                case .unreachable: .failed("The report couldn’t be sent. It is kept here so you can try again.")
                 }
             }
         }

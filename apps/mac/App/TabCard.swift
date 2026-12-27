@@ -196,7 +196,7 @@ final class TabCard: NSView {
         let megabytes = tab.megabytes
         if megabytes > 0 {
             let memory = (Int64(megabytes) * 1_048_576).formatted(.byteCount(style: .memory))
-            facts.append(tab.sharesProcess ? String(localized: "\(memory) with others of this site") : memory)
+            facts.append(tab.sharesProcess ? String(localized: "\(memory), shared with other tabs of this site") : memory)
         }
         if let load = meter.load(tab) { facts.append(String(localized: "\(load.formatted(.percent.precision(.fractionLength(0)))) CPU")) }
         return facts.joined(separator: " · ")

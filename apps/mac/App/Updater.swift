@@ -16,10 +16,10 @@ final class Updater {
         case signature, damaged, needsSystem(String), cannotReplace(String)
         var errorDescription: String? {
             switch self {
-            case .signature: String(localized: "The update is not signed by the maker of this app, so it was not used.")
-            case .damaged: String(localized: "The update arrived damaged. Please try again later.")
+            case .signature: String(localized: "The update isn’t signed by this app’s developer, so it wasn’t installed.")
+            case .damaged: String(localized: "The download was damaged. Try again later.")
             case .needsSystem(let version): String(localized: "The newest version needs macOS \(version) or later.")
-            case .cannotReplace(let reason): String(localized: "The new version could not be put in place: \(reason)")
+            case .cannotReplace(let reason): String(localized: "The new version couldn’t be installed: \(reason)")
             }
         }
     }
@@ -211,7 +211,7 @@ final class Updater {
         try FileManager.default.moveItem(at: new, to: open)
         do {
             let text = { (s: String) in "\"" + s.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\"" }
-            let prompt = String(localized: "The new version is about to be put in place.")
+            let prompt = String(localized: "The new version is about to be installed.")
             try run("/usr/bin/osascript", "-e", "do shell script \(text(script(app, open))) with prompt \(text(prompt)) with administrator privileges")
         } catch {
             // Still there for another try.

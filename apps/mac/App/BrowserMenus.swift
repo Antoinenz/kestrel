@@ -137,7 +137,7 @@ extension BrowserWindow {
         let options = NSMenuItem.action(String(localized: "Options…")) { [weak self] in self?.showOptions(ofExtension: id) }
         let pin = NSMenuItem.action(one.isInToolbar ? String(localized: "Remove from Toolbar") : String(localized: "Show in Toolbar")) { extensions.setInToolbar(id, !one.isInToolbar) }
         let restart = NSMenuItem.action(String(localized: "Restart Extension")) { [weak self] in Task { await extensions.restart(id, in: self?.window) } }
-        restart.toolTip = String(localized: "Stops it and starts it again. Its settings stay.")
+        restart.toolTip = String(localized: "Restarts it. Its settings are kept.")
         let off = NSMenuItem.action(String(localized: "Turn Off")) { extensions.turnOff(id) }
         return NSMenu([.sectionHeader(title: one.name)] + own + (own.isEmpty ? [] : [.separator()])
             + (context.optionsPageURL == nil ? [] : [options]) + [pin, .separator(), restart, off, .separator(), Command.extensions.item(for: self)])

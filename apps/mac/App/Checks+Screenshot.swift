@@ -239,7 +239,7 @@ extension Checks {
         Screenshot.most = CGFloat(wide * 3000 * 4)
         if let shot = await shot("cut", window, { window.shoot(.page) }) {
             expect(shot.image.height == 6000 && shot.image.width == wide * 2, "a page that is too long is cut (\(shot.size))")
-            expect(ends(notice()).contains { $0.contains("end is missing") }, "and the notice says so")
+            expect(ends(notice()).contains { $0.contains("end was cut off") }, "and the notice says so")
             await picture(window, "shot-cut")
         }
         Screenshot.most = 300_000_000

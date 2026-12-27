@@ -98,7 +98,7 @@ extension Tab: WKNavigationDelegate {
         let alert = NSAlert()
         alert.messageText = String(localized: "Sign in to \(space.host)")
         alert.informativeText = challenge.previousFailureCount > 0 ? String(localized: "The name or password was not right.")
-            : space.receivesCredentialSecurely ? String(localized: "Your password will be sent encrypted.") : String(localized: "Your password will be sent unencrypted, so others on the way can read it.")
+            : space.receivesCredentialSecurely ? String(localized: "Your password will be sent encrypted.") : String(localized: "Your password will be sent unencrypted, so others on the network can read it.")
         alert.accessoryView = fields
         alert.addButton(withTitle: String(localized: "Sign In"))
         alert.addButton(withTitle: String(localized: "Cancel"))

@@ -109,10 +109,9 @@ private struct GeneralPage: View {
             }
             Choices("Other browsers:") { Button("Import Bookmarks and History…") { AppDelegate.shared?.showImport(nil) } }
             Divider()
-            Choices("When it opens:") { Toggle("Bring back the windows and tabs from last time", isOn: $restoresTabs) }
+            Choices("When it opens:") { Toggle("Reopen the windows and tabs from last time", isOn: $restoresTabs) }
             Choices("When it quits:") {
                 Toggle("Hold ⌘Q to quit", isOn: $holdsToQuit)
-                Note("So that nothing closes when you meant ⌘W.").padding(.leading, 20)
             }
             Divider()
             Choices("Save downloads in:") {
@@ -181,14 +180,12 @@ private struct AppearancePage: View {
             Divider()
             Choices("Address:") {
                 Toggle("Always show full addresses", isOn: $showsWholeAddress)
-                Note("Otherwise they are short until you click into them.").padding(.leading, 20)
             }
             Divider()
             Choices("Page:") {
-                Toggle("Show where a link leads when pointing at it", isOn: $showsLinks)
+                Toggle("Show a link’s address when pointing at it", isOn: $showsLinks)
                 Toggle("Draw a thin line around the page", isOn: $showsOutline)
                 Toggle("Round the corners of the page", isOn: $roundsPage)
-                Note("Otherwise it reaches the edges of the window.").padding(.leading, 20)
             }
             Divider()
             Choices("Show in the toolbar:") {
@@ -223,22 +220,22 @@ private struct SearchPage: View {
                 }
                 .labelsHidden().fixedSize()
                 if engine == "custom" { own }
-                Note("Start with a bang to search somewhere else, such as **!w** for Wikipedia.")
+                Note("Start with a bang to search another site, for example !w for Wikipedia.")
             }
             Divider()
             Choices("While typing, suggest:") {
                 Toggle("Searches", isOn: $suggestsSearches)
-                Note("For these, what you type in the address field is sent to the search engine. Never in a private window.").padding(.leading, 20)
+                Note("What you type is sent to the search engine. Not in private windows.").padding(.leading, 20)
                 Toggle("Pages from the history and bookmarks", isOn: $suggestsHistory)
             }
             Choices("Before Return:") {
-                Toggle("Load the site the address is completed to", isOn: $preloads).disabled(!suggestsHistory)
+                Toggle("Load the suggested site", isOn: $preloads).disabled(!suggestsHistory)
                 Toggle("Load search results when you pause typing", isOn: $preloadsSearches).disabled(!suggestsSearches)
-                Note("A new tab loads them out of sight, and other tabs connect ahead. The site or search engine notices, even if you then go elsewhere. Never in a private window.").padding(.leading, 20)
+                Note("New tabs load the page in the background, and other tabs connect early. The site or search engine gets the request even if you go somewhere else. Not in private windows.").padding(.leading, 20)
             }
             Choices("Before a click:") {
-                Toggle("Connect to a link’s site when the pointer is on it", isOn: $preconnects)
-                Note("The click then only waits for the page. That site sees your internet address, also if you don’t click. Never in a private window.").padding(.leading, 20)
+                Toggle("Connect to a link’s site when you point at it", isOn: $preconnects)
+                Note("Pages open sooner after a click. The site sees your IP address even if you don’t click. Not in private windows.").padding(.leading, 20)
             }
         }
         .onChange(of: [engine, address, suggestions]) {
@@ -249,9 +246,9 @@ private struct SearchPage: View {
 
     @ViewBuilder private var own: some View {
         TextField("Address for searches", text: $address, prompt: Text(verbatim: "https://example.com/search?q=%s")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 330)
-        TextField("Address for suggestions", text: $suggestions, prompt: Text("For suggestions, if it has any")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 330)
-        Note(plain: canSearchWith(results: address) ? String(localized: "Put %s where the words go.")
-            : String(localized: "Put %s where the words go, as in https://example.com/search?q=%s. Until then DuckDuckGo is used."))
+        TextField("Address for suggestions", text: $suggestions, prompt: Text("Suggestions address (optional)")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 330)
+        Note(plain: canSearchWith(results: address) ? String(localized: "Use %s for the search words.")
+            : String(localized: "Use %s for the search words, as in https://example.com/search?q=%s. DuckDuckGo is used until then."))
     }
 }
 
@@ -262,12 +259,12 @@ private struct PrivacyPage: View {
         Page {
             Choices("Browsing data:") {
                 Button("Delete Browsing Data…") { session.front?.deleteData(nil) }
-                Note("The history, cookies and saved files, from the last hour or from all time.")
+                Note("History, cookies and cached files.")
             }
             Divider()
             Choices("Private windows:") {
                 Button("New Private Window") { AppDelegate.shared?.newPrivateWindow(nil) }
-                Note("They keep no history and no cookies, and don’t use extensions.")
+                Note("No history or cookies are kept. Only the extensions you allow there run.")
             }
         }
     }
@@ -286,7 +283,7 @@ private struct UpdatesPage: View {
             Divider()
             Choices("Updates:") {
                 Toggle("Install automatically", isOn: $updatesAutomatically)
-                Note("A new version is downloaded in the background and installed when you quit.").padding(.leading, 20)
+                Note("New versions download in the background and install when you quit.").padding(.leading, 20)
             }
         }
     }
