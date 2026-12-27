@@ -60,7 +60,10 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         root.isTyping = { [weak self] in self?.omnibox.isEditing == true }
         // What hangs on a button, such as the popup of an extension, is a window of its own.
         root.isHeld = { [weak self] in self?.strip.isDragging == true || self?.window.childWindows?.contains(where: \.isVisible) == true }
-        omnibox.onEdit = { [weak root] in if $0 { root?.showBars() } else { root?.watchBars() } }
+        omnibox.onEdit = { [weak self, weak root] in
+            if $0 { root?.showBars() } else { self?.preload(nil); root?.watchBars() }
+        }
+        omnibox.onTop = { [weak self] in self?.preload($0) }
         window.delegate = self
         omnibox.onGo = { [weak self] url, inNewTab in
             guard let self else { return }
@@ -209,6 +212,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
     /// Lets a tab go to another window, which is not the same as closing it.
     private func release(_ guest: Guest) {
+        guest.tab.dropAhead()
         // The list only remembers closed tabs that have an address.
         list.update(id: guest.tab.id, url: "", title: "")
         list.close(id: guest.tab.id)
@@ -282,6 +286,8 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
 
     private func show(_ tab: Tab) {
+        // While the one that was typed in is still the selected one.
+        preload(nil)
         shot?.end()
         let old = selected
         selected = tab
@@ -455,6 +461,36 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         strip.reload()
     }
 
+    // MARK: Ahead
+
+    /// What is about to be fetched, while the typing may still go on.
+    private var coming: (url: URL, task: Task<Void, Never>)?
+
+    /// What Return would open is fetched before it is pressed. An empty tab loads all of it. One with a page only
+    /// connects to the server, because another web view in its place would lose the way back.
+    func preload(_ url: URL?) {
+        guard url == nil || url != coming?.url else { return }
+        coming?.task.cancel()
+        coming = nil
+        guard let tab = selected else { return }
+        guard let url, Settings.preloads, !isPrivate, url.scheme == "https" || url.scheme == "http" else { return tab.dropAhead() }
+        guard url != tab.aheadURL else { return }
+        tab.dropAhead()
+        coming = (url, Task { [weak self] in
+            // Not for what is only passed by while typing.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, let self, tab === selected else { return }
+            coming = nil
+            let connect = Selector(("_preconnectToServer:"))
+            if let page = tab.webView {
+                if page.responds(to: connect) { page.perform(connect, with: url) }
+            } else if tab.url == nil {
+                tab.loadAhead(url)
+                if let view = tab.ahead { area.hideBehind(view) }
+            }
+        })
+    }
+
     // MARK: Saving
 
     func storedPage(of tab: Tab) -> SavedPage? { session.storage.state(tab: tab.id).flatMap(SavedPage.init) }
@@ -500,6 +536,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
     func windowWillClose(_ notification: Notification) {
         shot?.end()
+        preload(nil)
         saving?.cancel()
         sitePanel?.close()
         downloadsPanel?.close()

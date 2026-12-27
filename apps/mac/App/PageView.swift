@@ -107,6 +107,11 @@ final class PageView: WKWebView {
 }
 
 extension WKWebView {
+    /// While it is held back, nothing in the page can move the keyboard to it. Not public. Safari does this for what it
+    /// loads ahead.
+    static let canBeHeldBack = WKWebView.instancesRespond(to: Selector(("_setShouldSuppressFirstResponderChanges:")))
+    func holdBack(_ isOn: Bool) { if Self.canBeHeldBack { setValue(isOn, forKey: "shouldSuppressFirstResponderChanges") } }
+
     /// Lets go of the page for good. A hidden page may never answer what it was asked, such as to wait until it has
     /// painted, and whoever waits for the answer, or for the page to load, keeps it in memory. This answers everything.
     func end() {

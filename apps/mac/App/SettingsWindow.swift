@@ -209,6 +209,7 @@ private struct SearchPage: View {
     @AppStorage("suggestionsAddress") private var suggestions = ""
     @AppStorage("suggestsSearches") private var suggestsSearches = true
     @AppStorage("suggestsHistory") private var suggestsHistory = true
+    @AppStorage("preloadsTopHit") private var preloads = true
 
     var body: some View {
         Page {
@@ -227,6 +228,10 @@ private struct SearchPage: View {
                 Toggle("Searches", isOn: $suggestsSearches)
                 Note("For these, what you type in the address field is sent to the search engine. Never in a private window.").padding(.leading, 20)
                 Toggle("Pages from the history and bookmarks", isOn: $suggestsHistory)
+            }
+            Choices("Before Return:") {
+                Toggle("Load the site the address is completed to", isOn: $preloads).disabled(!suggestsHistory)
+                Note("A new tab loads it out of sight, and other tabs connect to it. The site notices, even if you then go elsewhere. Never in a private window.").padding(.leading, 20)
             }
         }
         .onChange(of: [engine, address, suggestions]) {

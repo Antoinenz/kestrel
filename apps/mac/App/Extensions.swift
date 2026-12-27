@@ -356,8 +356,8 @@ extension BrowserWindow: WKWebExtensionWindow {
 extension Tab: WKWebExtensionTab {
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? { owner }
     func indexInWindow(for context: WKWebExtensionContext) -> Int { owner?.tabs.firstIndex(of: self) ?? NSNotFound }
-    /// None while it sleeps.
-    func webView(for context: WKWebExtensionContext) -> WKWebView? { webView }
+    /// None while it sleeps. A page that loads ahead has one already, for what extensions run in it.
+    func webView(for context: WKWebExtensionContext) -> WKWebView? { webView ?? ahead }
     func url(for context: WKWebExtensionContext) -> URL? { url }
     func title(for context: WKWebExtensionContext) -> String? { title }
     func isPinned(for context: WKWebExtensionContext) -> Bool { isPinned }

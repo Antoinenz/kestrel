@@ -3,27 +3,35 @@ import WebKit
 
 /// Where a page may go: to the next page, to a new tab, to another app or to a file.
 extension Tab: WKNavigationDelegate {
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { committed(webView) }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { stopped(error) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error, at: url) }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === self.webView { died() } }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if webView === ahead { isAheadCommitted = true } else { committed(webView) } }
+    /// Part of a page that loads ahead is as good as part of any other.
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { if webView !== ahead { stopped(error) } }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        // Why it failed is said when the page is asked for.
+        if webView !== ahead { failed(error, at: url) } else if !Tab.isHarmless(error) { dropAhead() }
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if !gaveUp(webView), webView === self.webView { died() } }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
-        let policy = await policy(for: action)
+        let policy = await policy(for: action, in: webView)
         if policy == .allow { dress(preferences, for: action) }
         return (policy, preferences)
     }
-    private func policy(for action: WKNavigationAction) async -> WKNavigationActionPolicy {
+    private func policy(for action: WKNavigationAction, in view: WKWebView) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .allow }
+        let isWeb = WKWebView.handlesURLScheme(url.scheme ?? "") || ["webkit-extension", PageSource.scheme].contains(url.scheme)
+        let refused = url.scheme == "https" && action.targetFrame?.isMainFrame == true ? owner?.profile.certificates.refused[Certificates.place(url)] : nil
+        // A file, another app or a server that was turned away: none of that for a page nobody has asked for.
+        if action.shouldPerformDownload || refused != nil || !isWeb, gaveUp(view) { return .cancel }
         if action.shouldPerformDownload { return .download }
         let isClick = action.navigationType == .linkActivated
-        if url.scheme == "https", action.targetFrame?.isMainFrame == true, let trust = owner?.profile.certificates.refused[Certificates.place(url)] {
-            fail(.failed(url, "", trust))
+        if let refused {
+            fail(.failed(url, "", refused))
             return .cancel
         }
         // At the start, extensions may still be on their way.
         if action.targetFrame?.isMainFrame != false { await owner?.profile.extensions?.ready() }
-        guard WKWebView.handlesURLScheme(url.scheme ?? "") || ["webkit-extension", PageSource.scheme].contains(url.scheme) else {
+        guard isWeb else {
             if isClick || action.sourceFrame.isMainFrame { offer(url, isClick: isClick) }
             return .cancel
         }
@@ -37,7 +45,7 @@ extension Tab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         let kind = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
-        if !response.canShowMIMEType || response.isForMainFrame && kind.hasPrefix("attachment") { return .download }
+        if !response.canShowMIMEType || response.isForMainFrame && kind.hasPrefix("attachment") { return gaveUp(webView) ? .cancel : .download }
         if response.isForMainFrame { nextIsDocument = response.response.mimeType == "application/pdf" }
         return .allow
     }
@@ -76,6 +84,7 @@ extension Tab: WKNavigationDelegate {
         }
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM].contains(space.authenticationMethod)
         else { return (.performDefaultHandling, nil) }
+        if gaveUp(webView) { return (.cancelAuthenticationChallenge, nil) }
         guard let window = owner?.window, self === owner?.selected, window.attachedSheet == nil else { return (.cancelAuthenticationChallenge, nil) }
 
         let name = NSTextField(string: challenge.proposedCredential?.user ?? ""), password = NSSecureTextField(string: "")
@@ -115,7 +124,7 @@ extension Tab: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         // A link or a form that opens a tab is no pop-up. WebKit's own block would stop those too.
-        if rules[.popups] == .block, action.navigationType == .other { return nil }
+        if rules[.popups] == .block, action.navigationType == .other || gaveUp(webView) { return nil }
         let view = PageView(frame: webView.bounds, configuration: configuration)
         view.isInspectable = true
         view.allowsBackForwardNavigationGestures = true
@@ -140,7 +149,7 @@ extension Tab: WKUIDelegate {
         func address(_ key: String) -> URL? { element.responds(to: Selector(key)) ? element.value(forKey: key) as? URL : nil }
         pointed = (address("absoluteLinkURL"), address("absoluteImageURL"))
     }
-    func webViewDidClose(_ webView: WKWebView) { owner?.close(self) }
+    func webViewDidClose(_ webView: WKWebView) { if !gaveUp(webView) { owner?.close(self) } }
 
     /// Nothing if the page may not ask now: its tab is not the one in front, or the user has had enough.
     private func ask(_ alert: NSAlert, _ text: String) async -> NSApplication.ModalResponse? {
@@ -162,12 +171,14 @@ extension Tab: WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
-        _ = await ask(NSAlert(), message)
+        if !gaveUp(webView) { _ = await ask(NSAlert(), message) }
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
-        await ask(question(), message) == .alertFirstButtonReturn
+        if gaveUp(webView) { return false }
+        return await ask(question(), message) == .alertFirstButtonReturn
     }
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        if gaveUp(webView) { return nil }
         let alert = question(), field = NSTextField(string: defaultText ?? "")
         field.frame = NSRect(x: 0, y: 0, width: 230, height: 24)
         alert.accessoryView = field
@@ -176,7 +187,7 @@ extension Tab: WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
-        guard let window = owner?.window, window.attachedSheet == nil else { return nil }
+        guard !gaveUp(webView), let window = owner?.window, window.attachedSheet == nil else { return nil }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories

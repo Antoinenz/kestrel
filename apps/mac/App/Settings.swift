@@ -8,7 +8,7 @@ enum Settings {
     /// Called once, before anything reads them.
     static func start() {
         UserDefaults.standard.register(defaults: [
-            "restoresTabs": true, "holdsToQuit": true, "caching": Caching.standard.rawValue, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
+            "restoresTabs": true, "holdsToQuit": true, "caching": Caching.standard.rawValue, "preloadsTopHit": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
             "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
@@ -16,6 +16,7 @@ enum Settings {
         // Before there is a web view.
         caching.apply()
     }
+    static var preloads: Bool { UserDefaults.standard.bool(forKey: "preloadsTopHit") }
     static var caching: Caching { UserDefaults.standard.string(forKey: "caching").flatMap(Caching.init) ?? .standard }
 
     /// What it is called.

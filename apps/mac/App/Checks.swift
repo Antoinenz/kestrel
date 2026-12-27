@@ -50,6 +50,7 @@ final class Checks {
             case "--check-servers": await checks.servers()
             case "--check-buttons": await checks.buttonMenus()
             case "--check-cache": await checks.caching()
+            case "--check-ahead": await checks.loadingAhead()
             case "--check-tabs": await checks.tabMenus()
             case "--check-sound": await checks.sound()
             case "--check-session": await checks.sessions()

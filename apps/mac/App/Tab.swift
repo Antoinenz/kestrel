@@ -126,16 +126,81 @@ final class Tab: NSObject {
 
     func load(_ request: URLRequest) {
         guard let url = request.url, let owner else { return }
+        if takeAhead(for: request) { return }
         // Extensions have web views of their own.
         if webView != nil, (webView?.url?.scheme == "webkit-extension") != (url.scheme == "webkit-extension") { drop() }
         if webView == nil { attach(owner.webView(for: url)) }
         (saved, trouble, picture, place, lost) = (nil, nil, nil, nil, [])
         isOnDisk = false
         isReady = true
+        if url.isFileURL { webView!.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { webView!.load(asked(request)) }
+    }
+
+    /// With heavy caching, what is here is shown without asking whether it has changed. Reload asks.
+    private func asked(_ request: URLRequest) -> URLRequest {
         var request = request
-        // With heavy caching, what is here is shown without asking whether it has changed. Reload asks.
-        if Settings.caching == .heavy, request.httpMethod == "GET", request.cachePolicy == .useProtocolCachePolicy, !url.isFileURL { request.cachePolicy = .returnCacheDataElseLoad }
-        if url.isFileURL { webView!.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { webView!.load(request) }
+        if Settings.caching == .heavy, request.httpMethod == "GET", request.cachePolicy == .useProtocolCachePolicy { request.cachePolicy = .returnCacheDataElseLoad }
+        return request
+    }
+
+    // MARK: Ahead
+
+    /// The page that Return would open, loading before it is pressed. Until then the tab is as empty as before: nothing
+    /// shows of the page, and it is not in the history.
+    private(set) var ahead: WKWebView?
+    private(set) var aheadURL: URL?
+    var isAheadCommitted = false
+
+    func loadAhead(_ url: URL) {
+        // Without a way to hold it back, a page could take the keyboard from whoever is still typing.
+        guard WKWebView.canBeHeldBack, webView == nil, saved == nil, trouble == nil, let owner else { return }
+        dropAhead()
+        let view = owner.webView(for: url)
+        view.holdBack(true)
+        (ahead, aheadURL, isAheadCommitted, hasMedia) = (view, url, false, false)
+        (view.navigationDelegate, view.uiDelegate) = (self, self)
+        view.pageZoom = url.siteKey.flatMap { owner.profile.zoom(at: $0) } ?? 1
+        // It plays nothing until it is asked for.
+        view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        view.load(asked(URLRequest(url: url)))
+    }
+
+    func dropAhead() {
+        guard let view = ahead else { return }
+        (ahead, aheadURL) = (nil, nil)
+        (view.navigationDelegate, view.uiDelegate) = (nil, nil)
+        view.stopLoading()
+        view.removeFromSuperview()
+        view.end()
+    }
+
+    /// A page that loads ahead does nothing the user would see. One that wants something of them is given up, and loaded
+    /// anew when they go to it.
+    func gaveUp(_ view: WKWebView) -> Bool {
+        guard view === ahead else { return false }
+        dropAhead()
+        return true
+    }
+
+    /// Return was pressed. The page on its way is the tab's page from here on, if it is the one asked for.
+    private func takeAhead(for request: URLRequest) -> Bool {
+        guard let view = ahead, let url = aheadURL else { return false }
+        // What tried to play and was not let does not try again, so such a page is better loaded anew.
+        guard request.url == url, request.httpMethod == "GET", request.httpBody == nil, !hasMedia else {
+            dropAhead()
+            return false
+        }
+        (ahead, aheadURL) = (nil, nil)
+        (saved, trouble, picture, place, lost) = (nil, nil, nil, nil, [])
+        isOnDisk = false
+        isReady = true
+        zoom = url.siteKey.flatMap { owner?.profile.zoom(at: $0) } ?? 1
+        view.holdBack(false)
+        attach(view)
+        view.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+        if isAheadCommitted { committed(view) }
+        changed()
+        return true
     }
 
     /// `isFresh` asks the site for everything again, whatever is still here.
@@ -278,6 +343,7 @@ final class Tab: NSObject {
     }()
 
     func drop() {
+        dropAhead()
         (isHeld, hasMedia) = (false, false)
         watch?.cancel()
         deadline?.cancel()
@@ -393,11 +459,15 @@ final class Tab: NSObject {
         }
     }
 
+    /// Stopped by the user, replaced by another page, or turned into a download.
+    static func isHarmless(_ error: any Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled || error.domain == "WebKitErrorDomain" && [102, 204].contains(error.code)
+    }
+
     func failed(_ error: any Error, at url: URL?) {
         let error = error as NSError
-        // Stopped by the user, replaced by another page, or turned into a download.
-        let isHarmless = error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled || error.domain == "WebKitErrorDomain" && [102, 204].contains(error.code)
-        guard !isHarmless, let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? url else { return finish() }
+        guard !Self.isHarmless(error), let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? url else { return finish() }
         // Expired, for another name, or from nobody macOS knows.
         let isStrange = error.domain == NSURLErrorDomain && (NSURLErrorServerCertificateNotYetValid...NSURLErrorServerCertificateHasBadDate).contains(error.code)
         Trail.add("page failed", error)

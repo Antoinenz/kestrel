@@ -176,6 +176,8 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
     /// The other tabs of this profile.
     var openTabs: () -> [Tab] = { [] }
     var onSwitch: ((UInt64) -> Void)?
+    /// The site that Return would open, as soon as it is more than a guess. Nothing if there is none any more.
+    var onTop: ((URL?) -> Void)?
     /// The user is done here and wants to be back in the page.
     var onLeave: (() -> Void)?
     let core: Core
@@ -421,6 +423,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)) where !rows.isEmpty:
             put(typed)
             dismiss()
+            onTop?(nil)
         case #selector(NSResponder.cancelOperation(_:)): onLeave?()
         default: return false
         }
@@ -443,6 +446,7 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         rows = localRows(typed, completing: completing && isPlain)
         if completing, isPlain, let head = rows.first, head.kind == .site, head.detail.count > typed.count { put(head.detail, keeping: typed) }
         show()
+        onTop?(typed.count > 1 ? rows.first.flatMap { $0.kind == .site ? URL(string: $0.url) : nil } : nil)
     }
     /// The rest is selected, so typing goes on as if it were not there.
     private func put(_ text: String, keeping typed: String? = nil) {

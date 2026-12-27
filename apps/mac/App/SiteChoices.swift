@@ -174,7 +174,7 @@ extension Tab {
 
     /// Tells WebKit what the next page may do. Frames follow the page they are in.
     func dress(_ preferences: WKWebpagePreferences, for action: WKNavigationAction) {
-        guard let profile = owner?.profile, let frame = action.targetFrame, let site = (frame.isMainFrame ? action.request.url : webView?.url)?.siteKey else {
+        guard let profile = owner?.profile, let frame = action.targetFrame, let site = (frame.isMainFrame ? action.request.url : (webView ?? ahead)?.url)?.siteKey else {
             if action.targetFrame?.isMainFrame == true { nextRules = [:] }
             return
         }
@@ -191,7 +191,8 @@ extension Tab {
 
     /// Without an answer of the app WebKit asks the user, every time.
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
-        switch type {
+        if gaveUp(webView) { return .deny }
+        return switch type {
         case .camera: answer([.camera], for: frame)
         case .microphone: answer([.microphone], for: frame)
         default: answer([.camera, .microphone], for: frame)
@@ -200,7 +201,7 @@ extension Tab {
     @available(macOS 27, *)
     func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo) async -> WKPermissionDecision {
         // Many pages ask for it as soon as they load, also in a tab that nobody looks at.
-        guard self === owner?.selected else { return .deny }
+        guard !gaveUp(webView), self === owner?.selected else { return .deny }
         let decision = answer([.location], for: frame)
         if decision != .deny { await LocationQuestion.put() }
         return decision
