@@ -132,6 +132,9 @@ final class Tab: NSObject {
         (saved, trouble, picture, place, lost) = (nil, nil, nil, nil, [])
         isOnDisk = false
         isReady = true
+        var request = request
+        // With heavy caching, what is here is shown without asking whether it has changed. Reload asks.
+        if Settings.caching == .heavy, request.httpMethod == "GET", request.cachePolicy == .useProtocolCachePolicy, !url.isFileURL { request.cachePolicy = .returnCacheDataElseLoad }
         if url.isFileURL { webView!.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { webView!.load(request) }
     }
 
