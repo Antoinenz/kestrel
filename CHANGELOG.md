@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2
+
+### Fixed
+
+- Switching from one menu to another is now immediate, instead of waiting for the first one to fade away
+
 ## 0.10.1
 
 ### Fixed
