@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.1
+
+### Better
+
+- Downloads shows a small picture of each file that has arrived: images, PDFs, text and whatever else your Mac can draw
+- The highlight in the downloads list follows the rounded corners of the panel
+
+### Fixed
+
+- A download cancelled before it had started was only called "File"
+
 ## 0.11.0
 
 ### New
