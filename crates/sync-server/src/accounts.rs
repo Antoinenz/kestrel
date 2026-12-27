@@ -165,8 +165,8 @@ impl App {
 
     fn tell(&self, account: Id, what: &str) -> Done<()> {
         let text = format!(
-            "{what}\n\nIf this was not you, sign in, change your password and look at the list of devices. \
-             If you cannot sign in any more, use your recovery code."
+            "{what}\n\nIf this wasn't you, sign in, change your password and check the list of devices. \
+             If you can't sign in, use your recovery code."
         );
         self.config.mail.send(&self.email(account)?, "Your sync account", &text);
         Ok(())
@@ -175,19 +175,19 @@ impl App {
     /// Sends a code, or says that there is an account. The caller cannot tell which.
     fn send_code(&self, email: &str) -> Done<Option<String>> {
         if self.find(email)?.is_some() {
-            let text = "Someone, probably you, wanted to use this address for a sync account. It has one already, \
-                        so sign in instead. If you forgot the password, use your recovery code.\n\nIf it was not you, \
-                        there is nothing to do.";
-            self.config.mail.send(email, "You have a sync account already", text);
+            let text = "Someone tried to use this address for a new sync account. There is one already, \
+                        so sign in instead. If you forgot your password, use your recovery code.\n\nIf this wasn't \
+                        you, you can ignore this email.";
+            self.config.mail.send(email, "You already have a sync account", text);
             return Ok(None);
         }
         let code = eight_digits();
         let text = format!(
-            "Your code is {} {}.\n\nIt is good for 10 minutes. If you did not ask for it, there is nothing to do.",
+            "Your code is {} {}.\n\nIt expires in 10 minutes. If you didn't ask for it, you can ignore this email.",
             &code[..4],
             &code[4..]
         );
-        self.config.mail.send(email, "Your code for sync", &text);
+        self.config.mail.send(email, "Your sync code", &text);
         Ok(Some(code))
     }
 
@@ -408,7 +408,7 @@ impl App {
             db.execute("UPDATE account SET totp = NULL WHERE id = ?", [account.0])?;
             db.execute("DELETE FROM passkey WHERE account = ?", [account.0])?;
         }
-        self.tell(account, "Your recovery code was used to sign in. Codes and passkeys are turned off.")?;
+        self.tell(account, "Your recovery code was used to sign in. Two-factor codes and passkeys were turned off.")?;
         Ok(session)
     }
 
@@ -564,7 +564,7 @@ impl App {
             return Err(Problem::SignIn.into());
         }
         // To the old address.
-        self.tell(account, "The address of your account was changed.")?;
+        self.tell(account, "Your account's email address was changed.")?;
         self.db().execute(
             "UPDATE account SET email_hash = ?, email = ? WHERE id = ?",
             params![self.email_hash(&email), self.seal_email(account, &email), account.0],
@@ -598,7 +598,7 @@ impl App {
 
     pub(crate) fn totp_off(&self, who: &Who) -> Done<Empty> {
         self.db().execute("UPDATE account SET totp = NULL WHERE id = ?", [who.account.0])?;
-        self.tell(who.account, "Codes from an app are turned off for your account.")?;
+        self.tell(who.account, "Two-factor codes were turned off for your account.")?;
         Ok(NOTHING)
     }
 }
