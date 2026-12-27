@@ -2879,6 +2879,18 @@ final class Checks {
         back.isOpen = true
         await picture(window, "80-back-pressed")
         back.isOpen = false
+        let enter = NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!
+        back.mouseEntered(with: enter)
+        forward.mouseEntered(with: enter)
+        expect(!back.isLit && forward.isLit, "only one button looks hovered, also if the other was never told that the pointer left")
+        forward.pointer = { NSPoint(x: -100, y: -100) }
+        forward.look()
+        expect(!forward.isLit, "and none once the pointer is elsewhere")
+        var opened: [Int] = []
+        Menus.next { opened.append(1) }
+        Menus.next { opened.append(2) }
+        expect(opened.isEmpty, "a menu waits until no other is open")
+        await until("and then the one asked for last opens") { opened == [2] }
         window.go(to: URL(string: "http://127.0.0.1:9/")!)
         await until("a page that cannot be opened") { if case .failed = tab.trouble { true } else { false } }
         expect(names(window.travelMenu(isBack: true)).prefix(2) == ["Other", "Article"], "the page behind the message comes first")

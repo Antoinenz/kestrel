@@ -140,7 +140,7 @@ final class Toolbar: NSView {
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Relaunch Now"), action: #selector(AppDelegate.relaunchToUpdate), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "What’s New"), action: #selector(AppDelegate.showNews), keyEquivalent: "")
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: update.bounds.maxY + 4), in: update)
+        Menus.next { [weak self] in if let self { Menus.pop(menu, at: NSPoint(x: 0, y: update.bounds.maxY + 4), in: update) } }
     }
 
     /// Three dots, one above the other.
@@ -287,9 +287,44 @@ private final class UpdateButton: NSButton {
     }
 }
 
+/// One menu at a time, and never one inside another: the wrong one then shows, as happened when the button of a menu
+/// was clicked while another menu was open. So a menu opens once nothing else is being followed.
+enum Menus {
+    private static weak var open: NSMenu?
+    private static var waiting: Timer?
+
+    /// Closes what is open and then shows. If more than one is asked for meanwhile, the last one.
+    static func next(_ show: @escaping @MainActor () -> Void) {
+        close()
+        waiting?.invalidate()
+        let timer = Timer(timeInterval: 0, repeats: false) { _ in MainActor.assumeIsolated { show() } }
+        // This mode only comes round again when no menu is open.
+        RunLoop.main.add(timer, forMode: .default)
+        waiting = timer
+    }
+    static func close() { open?.cancelTrackingWithoutAnimation() }
+    static func pop(_ menu: NSMenu, at point: NSPoint, in view: NSView) {
+        open = menu
+        menu.popUp(positioning: nil, at: point, in: view)
+        open = nil
+        IconButton.under?.look()
+    }
+}
+
 /// A borderless symbol that gets a rounded background under the pointer.
 class IconButton: NSButton {
-    private var hovered = false { didSet { needsDisplay = true } }
+    /// The one the pointer is over. A button is not always told that the pointer has left: not while a menu is open, or
+    /// when the button moves away from under it. So only one can look hovered, and it looks again.
+    private(set) static weak var under: IconButton?
+    private var hovered = false { didSet { if hovered != oldValue { needsDisplay = true } } }
+    /// Menus other than those of buttons, and leaving the app.
+    private static let watches: Void = {
+        for name in [NSMenu.didEndTrackingNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { under?.look() }
+            }
+        }
+    }()
     /// Its menu is open.
     var isOpen = false { didSet { needsDisplay = true } }
     /// When its panel closed, if it has one instead of a menu. Seconds since the Mac started.
@@ -304,6 +339,7 @@ class IconButton: NSButton {
         isBordered = false
         wantsLayer = true
         layer?.cornerRadius = size < 12 ? 5 : Look.corner
+        _ = Self.watches
     }
     required init?(coder: NSCoder) { fatalError() }
     func show(_ symbol: String, _ name: String) { show(Look.symbol(symbol, name, size: size), name) }
@@ -322,13 +358,14 @@ class IconButton: NSButton {
         let end = isMirrored ? 0 : bounds.width - menu.size.width
         let start = isMirrored ? bounds.width - menu.size.width : 0
         let isLate = (superview.map { $0.convert(frame, to: nil).midX } ?? 0) > (window?.frame.width ?? 0) / 2
+        Self.under?.hovered = false
         isOpen = true
         // A menu only says that it has closed once it has faded, and until then the button would still look pressed.
         // This comes as it starts to go. AppKit does not list it, so what follows the menu stays in case it goes away.
         let going = NotificationCenter.default.addObserver(forName: Notification.Name("NSMenuWillEndTrackingNotification"), object: menu, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.rest() }
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        Menus.pop(menu, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
         NotificationCenter.default.removeObserver(going)
         rest()
     }
@@ -341,12 +378,26 @@ class IconButton: NSButton {
     /// through the button's own tracking, which would keep it pressed until the menu is gone.
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
-        if isForMenu { _ = sendAction(action, to: target) } else { super.mouseDown(with: event) }
+        if isForMenu { return Menus.next { [weak self] in if let self { _ = sendAction(action, to: target) } } }
+        // Not for the buttons that are part of a menu, which is a window that is never the main one.
+        if window?.canBecomeMain == true { Menus.close() }
+        super.mouseDown(with: event)
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInActiveApp], owner: self))
+        look()
+    }
+    override func viewDidHide() {
+        super.viewDidHide()
+        hovered = false
+    }
+    /// Where the pointer is in the window. The checks bring their own.
+    lazy var pointer: () -> NSPoint? = { [weak self] in self?.window?.mouseLocationOutsideOfEventStream }
+    /// Stops looking hovered if the pointer is elsewhere.
+    func look() {
+        if hovered, !(pointer().map { bounds.contains(convert($0, from: nil)) } ?? false) { hovered = false }
     }
     /// Grey while another window is in front, like the window buttons.
     override func viewWillMove(toWindow new: NSWindow?) {
@@ -359,8 +410,13 @@ class IconButton: NSButton {
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); followWindow() }
     /// Menus have buttons too, but are never the main window. In checks every window is behind another one.
     @objc private func followWindow() { alphaValue = window?.canBecomeMain == true && window?.isMainWindow == false && !Session.isCheck ? 0.45 : 1 }
-    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseEntered(with event: NSEvent) {
+        if Self.under !== self { Self.under?.hovered = false }
+        (Self.under, hovered) = (self, true)
+    }
     override func mouseExited(with event: NSEvent) { hovered = false }
+    /// Whether the background of a button under the pointer is drawn.
+    var isLit: Bool { hovered }
     override func draw(_ dirtyRect: NSRect) {
         let isPressed = isOpen || isHighlighted
         if hovered || isPressed, isEnabled {
