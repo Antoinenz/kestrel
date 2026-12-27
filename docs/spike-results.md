@@ -340,7 +340,7 @@ What WebKit asks again, for the page and its style, script and picture. 2 runs, 
 
 - Going back works like waking. Only the last 2 pages stay alive in memory.
 - `returnCacheDataElseLoad` and `returnCacheDataDontLoad` are public and gave the same result as waking.
-- **The limit is about 75 MB per profile**, on a disk with 103 GB free. There is no public way to read or set it, and `URLCache.shared` has no effect. The size can be found by adding up the folder. A private call (`WKContextSetCacheModel`) lifted the limit past 209 MB.
+- **The limit is about 75 MB per profile**, on a disk with 103 GB free. There is no public way to read or set it, and `URLCache.shared` has no effect. The size can be found by adding up the folder. A private call (`WKContextSetCacheModel`) lifted the limit past 209 MB. This was in a bare test app. macOS gives a browser the largest size, 1 GB, on its own (found 2026-12-27, doc 02).
 - Of 20 pages, all were still there after loading 40 MB of other things, 16 after 80 MB, 4 after 160 MB and none after 320 MB.
 - `fetch()` in a page with a service worker skipped the HTTP cache, even when the worker did nothing.
 

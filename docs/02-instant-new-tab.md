@@ -32,6 +32,22 @@ This is a UI choice, not an engine limit. Since we own the UI, we can remove it.
 
 `--check-home` measures it. On the development Mac, in a Debug build, a new tab is ready for typing after 2 to 6 ms, with the page or without; the difference is smaller than that between two runs. 300 new tabs in a row take 0.8 to 1.7 s and make no further page, web view or web process. `--check-start` covers names, icons and changing the sites.
 
+## Loading before Return
+
+As Safari does with its top hit: while the address field completes to a site from the history, a new tab loads it out of sight (`Tab.loadAhead`). Return makes that web view the tab's page. A tab with a page only connects to the server (`_preconnectToServer:`), because another web view in its place would lose the way back. There is a switch in Settings, Search.
+
+Until Return, the tab is as empty as before and nothing is visited. What matters here:
+
+- **The keyboard stays where it is.** A page that focuses a field of its own as it loads made its web view first responder, out of the middle of the typing. `_setShouldSuppressFirstResponderChanges:` stops that. Without it, nothing is loaded ahead.
+- **A page that wants the user is given up**, and loaded anew on Return: a message or question, a password, a permission, a download, a link for another app.
+- **A page with sound or video is loaded anew too.** Playback is suspended while it is ahead, and what was refused does not try again.
+
+`--check-ahead` covers all of this.
+
+## What WebKit keeps on disk
+
+WebKit has three sizes and picks by the kind of app: nothing, up to 75 MB for an ordinary app, up to 1 GB per profile for a browser. It gives this one the largest, and there is nothing larger. Settings, Storage offers the middle one, or heavier use of the largest: pages opened from the address field or a bookmark come from the copy on disk without asking the server (`returnCacheDataElseLoad`). Waking a sleeping tab takes what is on disk without asking, whatever this is set to; only what a site forbids keeping is fetched again (Spike 5).
+
 ## Acceptance criteria
 
 - Press shortcut, then type immediately: **no dropped characters**, including when pressing keys within the first frame.

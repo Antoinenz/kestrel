@@ -44,7 +44,7 @@ Use `WKWebsiteDataStore.fetchDataRecords` / `removeData` for per-profile data cl
 
 ### Cost
 
-About 11 MB for a spare web view, no matter in which profile. All profiles share one network process. A new profile is as fast as an old one. Each has its own HTTP cache of at most about 75 MB.
+About 11 MB for a spare web view, no matter in which profile. All profiles share one network process. A new profile is as fast as an old one. Each has its own HTTP cache of at most 1 GB (doc 02).
 
 **Seen while building it** (2026-12-26). WebKit crashes if `WKWebsiteDataStore.remove(forIdentifier:)` is the first thing it is asked after a start, so make a web view before. It also leaves the data of extensions behind, in `~/Library/WebKit/<bundle id>/WebExtensions/<identifier>`. Delete that folder, too.
 
