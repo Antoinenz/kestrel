@@ -15,9 +15,9 @@ final class Toolbar: NSView {
     private var own: [(id: String, button: ExtensionButton)] = []
     private let extensions = IconButton("puzzlepiece.extension", String(localized: "Extensions"))
     let downloads = DownloadButton("arrow.down.circle", String(localized: "Downloads"))
-    private let profile = IconButton("person.crop.circle", String(localized: "Profile"))
+    let profile = IconButton("person.crop.circle", String(localized: "Profile"))
     private let update = UpdateButton()
-    private let more = IconButton("", "")
+    let more = IconButton("", "")
     private var isLoading = false
     /// The tabs are in it, between the address and what belongs to the browser.
     var hasTabs = false { didSet { needsLayout = true } }
@@ -313,6 +313,8 @@ class IconButton: NSButton {
     var closed: TimeInterval?
     private let size: CGFloat
     private var isForMenu = false
+    /// What was clicked to close its menu.
+    private var instead: IconButton?
     /// When the mouse button went down on it, while the click is being dealt with. Seconds since the Mac started.
     private(set) var pressed: TimeInterval = .infinity
     init(_ symbol: String, _ name: String, size: CGFloat = 13) {
@@ -347,12 +349,25 @@ class IconButton: NSButton {
         // A menu only says that it has closed once it has faded, and until then the button would still look pressed.
         // This comes as it starts to go. AppKit does not list it, so what follows the menu stays in case it goes away.
         let going = NotificationCenter.default.addObserver(forName: Notification.Name("NSMenuWillEndTrackingNotification"), object: menu, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rest() }
+            MainActor.assumeIsolated {
+                self?.instead = self?.clickedInstead()
+                self?.rest()
+            }
         }
         menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
         NotificationCenter.default.removeObserver(going)
         rest()
+        if let next = instead { Task { next.press(at: ProcessInfo.processInfo.systemUptime) } }
+        instead = nil
     }
+    /// The button of another menu, if a click on it is what closes this one. The click goes no further by itself.
+    func clickedInstead() -> IconButton? {
+        guard isClicking(), let at = pointer(), let other = window?.contentView?.superview?.hitTest(at) as? IconButton,
+              other !== self, other.isForMenu, other.isEnabled else { return nil }
+        return other
+    }
+    /// Whether the mouse button has just gone down. The checks bring their own.
+    lazy var isClicking: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 || NSApp.currentEvent?.type == .leftMouseDown }
     /// What a click on the button of a menu does.
     private func press(at time: TimeInterval) {
         pressed = time

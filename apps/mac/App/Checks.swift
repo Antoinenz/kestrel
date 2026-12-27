@@ -2921,6 +2921,16 @@ final class Checks {
         forward.look()
         expect(!forward.isLit, "and none once the pointer is elsewhere")
         clicksAfterMenus()
+        let profile = window.bar.profile, more = window.bar.more
+        window.root!.layoutSubtreeIfNeeded()
+        profile.pointer = { more.convert(NSPoint(x: more.bounds.midX, y: more.bounds.midY), to: nil) }
+        profile.isClicking = { true }
+        expect(profile.clickedInstead() === more, "a menu closed by a click on the button of another knows which")
+        profile.isClicking = { false }
+        expect(profile.clickedInstead() == nil, "not when it closed for another reason")
+        profile.isClicking = { true }
+        profile.pointer = { profile.convert(NSPoint(x: profile.bounds.midX, y: profile.bounds.midY), to: nil) }
+        expect(profile.clickedInstead() == nil, "nor for a click on its own button")
         window.go(to: URL(string: "http://127.0.0.1:9/")!)
         await until("a page that cannot be opened") { if case .failed = tab.trouble { true } else { false } }
         expect(names(window.travelMenu(isBack: true)).prefix(2) == ["Other", "Article"], "the page behind the message comes first")

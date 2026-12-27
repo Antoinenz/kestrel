@@ -5,6 +5,7 @@
 ### Fixed
 
 - After a menu closed, your next click could open that menu again, wherever you clicked. Clicks now go to what is under the pointer
+- Clicking another menu button while a menu is open should open that one straight away
 
 ## 0.10.0
 
