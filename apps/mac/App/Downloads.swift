@@ -16,13 +16,17 @@ import WebKit
         /// Bytes a second, evened out. Nothing until it was looked at twice.
         fileprivate(set) var rate: Double?
         let source: URL?
-        @ObservationIgnored fileprivate let download: WKDownload
+        /// Nothing for a file the app put there itself.
+        @ObservationIgnored fileprivate let download: WKDownload?
         /// The page's view it came from, which can start it again with the same logins.
         @ObservationIgnored fileprivate weak var view: WKWebView?
         @ObservationIgnored private var last: (at: TimeInterval, bytes: Int64)?
 
         fileprivate init(_ download: WKDownload) {
             (self.download, view, source) = (download, download.webView, download.originalRequest?.url)
+        }
+        fileprivate init(_ file: URL, source: URL?) {
+            (download, self.file, self.source) = (nil, file, source)
         }
         /// Stopped before it had a file, it is called what its address says.
         var name: String {
@@ -31,9 +35,10 @@ import WebKit
             return source?.host() ?? String(localized: "File")
         }
         var fraction: Double? { total > 0 ? min(1, Double(received) / Double(total)) : nil }
-        var canRetry: Bool { view != nil && download.originalRequest != nil }
+        var canRetry: Bool { view != nil && download?.originalRequest != nil }
 
         fileprivate func measure() {
+            guard let download else { return }
             let now = ProcessInfo.processInfo.systemUptime, bytes = download.progress.completedUnitCount
             if let last, now - last.at > 0.1 {
                 let speed = Double(max(0, bytes - last.bytes)) / (now - last.at)
@@ -66,6 +71,12 @@ import WebKit
         changed()
         follow()
     }
+    /// A file the app has written there itself, which came from the web.
+    func add(_ file: URL, from source: URL?) {
+        let item = Item(file, source: source)
+        items.insert(item, at: 0)
+        arrived(item, file, from: source)
+    }
     /// Looks at what is running twice a second, and only then.
     private func follow() {
         guard watch == nil else { return }
@@ -82,8 +93,8 @@ import WebKit
         guard item.state == .running else { return }
         item.state = .stopped
         Task {
-            _ = await item.download.cancel()
-            item.download.progress.unpublish()
+            _ = await item.download?.cancel()
+            item.download?.progress.unpublish()
             discard(item)
             changed()
         }
@@ -93,7 +104,7 @@ import WebKit
         if let file = item.file { try? FileManager.default.removeItem(at: file) }
     }
     func retry(_ item: Item) {
-        guard let view = item.view, let request = item.download.originalRequest else { return }
+        guard let view = item.view, let request = item.download?.originalRequest else { return }
         view.startDownload(using: request) { [weak self] download in
             self?.items.removeAll { $0 === item }
             self?.add(download)
@@ -147,11 +158,15 @@ import WebKit
 
     func downloadDidFinish(_ download: WKDownload) {
         download.progress.unpublish()
-        guard let item = item(download), var file = item.file else { return }
+        guard let item = item(download), let file = item.file else { return }
+        arrived(item, file, from: download.originalRequest?.url)
+    }
+    private func arrived(_ item: Item, _ file: URL, from source: URL?) {
+        var file = file
         // Makes the Mac ask before it opens a program from the web.
         var values = URLResourceValues()
         values.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
-                                       kLSQuarantineDataURLKey as String: download.originalRequest?.url?.absoluteString ?? ""]
+                                       kLSQuarantineDataURLKey as String: source?.absoluteString ?? ""]
         try? file.setResourceValues(values)
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         (item.received, item.total) = (Int64(size), Int64(size))
