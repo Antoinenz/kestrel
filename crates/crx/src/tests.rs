@@ -143,6 +143,12 @@ fn what_the_update_service_answers() {
 }
 
 #[test]
+fn chrome_grows_older_with_the_calendar() {
+    assert_eq!(chrome_version(0), "160.0.0.0");
+    assert_eq!(chrome_version(1_798_502_400 + 8 * 7 * 24 * 60 * 60), "162.0.0.0");
+}
+
+#[test]
 fn what_will_not_be_there() {
     let manifest = r#"{
         // Chrome allows these.

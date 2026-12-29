@@ -40,6 +40,13 @@ impl From<io::Error> for Error {
     }
 }
 
+/// The major version of Chrome that stands for this moment, in seconds since 1970: 160 at the end of 2026, and one more
+/// every four weeks, which is no faster than Chrome itself.
+pub fn chrome_version(now: u64) -> String {
+    const THEN: u64 = 1_798_502_400;
+    format!("{}.0.0.0", 160 + now.saturating_sub(THEN) / (28 * 24 * 60 * 60))
+}
+
 /// An id is 32 letters from a to p.
 pub fn is_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
