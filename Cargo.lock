@@ -369,6 +369,7 @@ version = "0.0.0"
 dependencies = [
  "browser-core",
  "browser-sync",
+ "crx",
  "data-encoding",
  "serde",
  "serde_json",
