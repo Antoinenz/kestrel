@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+### Fixed
+
+- What you type in the address bar is no longer lost when you switch to another tab and back
+
 ## 0.14.0
 
 ### New
