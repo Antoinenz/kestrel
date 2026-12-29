@@ -41,6 +41,7 @@ final class Checks {
             case "--check-screen": await checks.layout { await checks.fullScreen($0) }
             case "--check-choices": await checks.choices()
             case "--check-downloads": await checks.downloadsList()
+            case "--check-store": await checks.chromeStore()
             case "--check-report": await checks.report()
             case "--check-sync": await checks.sync()
             case "--check-home": await checks.homePage()
