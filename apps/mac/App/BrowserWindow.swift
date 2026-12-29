@@ -290,6 +290,8 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         preload(nil)
         shot?.end()
         let old = selected
+        // What is typed in the address field stays with the tab it was typed for.
+        if old !== tab, old?.owner === self { old?.draft = omnibox.draft }
         selected = tab
         omnibox.dismiss()
         find.close()
@@ -303,6 +305,11 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
         tab.wake()
         showSelected()
+        if let draft = tab.draft {
+            tab.draft = nil
+            window.makeFirstResponder(omnibox.field)
+            omnibox.resume(draft)
+        }
         if let old, old !== tab { leave(old) }
         strip.reload()
     }

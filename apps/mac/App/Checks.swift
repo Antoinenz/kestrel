@@ -874,6 +874,36 @@ final class Checks {
         expect(kinds == [.search, .tab], "an open tab is offered \(kinds)")
         press(#selector(NSResponder.moveDown)); press(#selector(NSResponder.insertNewline))
         expect(window.selected === page && window.tabs.count == 1, "it is shown, and the empty tab is gone")
+        expect(!box.isTyping, "and what was typed to find it is not kept")
+
+        // What was typed stays with its tab
+        _ = await js(page, "document.querySelector('textarea').value = 'half a letter'")
+        window.newTab(nil)
+        let empty = window.selected!
+        type("kea nests")
+        window.select(page)
+        expect(!box.isTyping && window.window.firstResponder === page.webView, "another tab shows its own address")
+        window.select(empty)
+        expect(box.field.stringValue == "kea nests" && box.isTyping && window.window.firstResponder === editor && editor?.selectedRange().location == 9, "and back, what was typed is still there, with the caret [\(box.field.stringValue)]")
+        window.newTab(nil)
+        let second = window.selected!
+        expect(box.field.stringValue.isEmpty, "a new tab starts empty [\(box.field.stringValue)]")
+        type("!gh kea")
+        window.select(empty)
+        expect(box.field.stringValue == "kea nests" && box.site.isHidden, "each has its own [\(box.field.stringValue)]")
+        window.select(second)
+        expect(box.field.stringValue == "kea" && !box.site.isHidden && box.field.placeholderString == "Search GitHub", "with the site it was for [\(box.field.stringValue)]")
+        window.select(page)
+        start()
+        type(host + "/oth")
+        window.select(empty)
+        window.select(page)
+        expect(box.field.stringValue == host + "/oth" && box.isTyping, "also over the address of a page [\(box.field.stringValue)]")
+        expect(await js(page, "return document.querySelector('textarea').value") as? String == "half a letter", "and what was written in the page is still in it")
+        press(#selector(NSResponder.insertNewline))
+        await until("Return goes where the text says") { page.url?.path() == "/oth" }
+        window.close(empty)
+        window.close(second)
 
         window.newTab(nil)
         type("127")

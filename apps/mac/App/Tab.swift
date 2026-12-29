@@ -54,6 +54,8 @@ final class Tab: NSObject {
     var dialogs = 0
     /// The user does not want any more of them.
     var isMuzzled = false
+    /// Typed in the address field for this tab, and not acted on yet.
+    var draft: Omnibox.Draft?
 
     private var visited: URL?
     private var didPaint = false

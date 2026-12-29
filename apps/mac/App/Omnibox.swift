@@ -86,6 +86,14 @@ final class AddressField: NSTextField {
         (isUntouched, isShort) = (false, false)
         super.textDidChange(notification)
     }
+    /// Puts back what was typed here before.
+    func resume(_ text: String, selection: NSRange) {
+        (isUntouched, isShort) = (false, false)
+        stringValue = text
+        editor?.setSelectedRange(selection)
+    }
+    /// Shows the address again, in place of what was typed.
+    func revert() { if currentEditor() != nil { begin() } }
     override func textDidEndEditing(_ notification: Notification) {
         if isRewording { return }
         super.textDidEndEditing(notification)
@@ -197,6 +205,26 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
     private(set) var isEditing = false
     /// The field holds something else than the address of the page, so what is beside it is about that.
     var isTyping: Bool { isEditing && !field.isUntouched }
+
+    /// What was typed and not acted on. A tab keeps it while others are shown.
+    struct Draft {
+        /// The words as typed, and what the field held: it may have had a completion or a suggestion in it.
+        let typed: String, text: String
+        let bang: String?
+        let selection: NSRange
+    }
+    var draft: Draft? {
+        guard isTyping, let editor, bang != nil || !field.stringValue.isEmpty else { return nil }
+        return Draft(typed: typed, text: field.stringValue, bang: bang, selection: editor.selectedRange())
+    }
+    /// The field must have the keyboard.
+    func resume(_ draft: Draft) {
+        field.resume(draft.text, selection: draft.selection)
+        if let trigger = draft.bang, let site = core.resolve(text: "!" + trigger)?.site { setBang(trigger, site: site) }
+        typed = draft.typed
+        warn()
+        explain()
+    }
 
     init(core: Core, icons: Icons, isPrivate: Bool) {
         (self.core, self.icons, self.isPrivate) = (core, icons, isPrivate)
@@ -402,7 +430,12 @@ final class Omnibox: NSObject, NSTextFieldDelegate {
         case .page, .site: Trail.add("opened a suggested page")
         default: Trail.add("opened an address")
         }
-        if let tab = row.tab, !inNewTab { onSwitch?(tab); return }
+        if let tab = row.tab, !inNewTab {
+            // What was typed only served to find it, and is not kept.
+            field.revert()
+            onSwitch?(tab)
+            return
+        }
         if let url = URL(string: row.url) { onGo?(url, inNewTab) }
     }
 
