@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+### New
+
+- Chrome extensions: the Chrome Web Store's "Add to Chrome" button works. You see what the extension can do before adding it, and can save it as a ZIP instead. Chrome extensions aren't officially supported, so some may not work fully
+- Google's "switch to Chrome" notices are hidden on its pages. Switch it off in Settings, Appearance
+
 ## 0.13.0
 
 ### New
