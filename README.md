@@ -34,6 +34,7 @@ But if you want something that runs as efficiently as possible and makes the mos
 - Screenshots of a whole page, an element or an area.
 - Permissions, zoom and JavaScript for each site.
 - Extensions made for Safari, such as Proton Pass and uBlock Origin Lite.
+- Many Chrome extensions, added from the Chrome Web Store (not officially supported).
 - Bookmarks, and a history you can search and delete. Both can come from the browser you use now, and from Safari your open tabs and logins too.
 - Profiles, such as one for work, each with its own windows, logins and extensions.
 - Sync of bookmarks and history between your Macs, encrypted before they leave yours. [What the server keeps](docs/privacy.md).

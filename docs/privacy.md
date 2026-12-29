@@ -1,8 +1,12 @@
 # Privacy
 
-What Kestrel sends to its developer's server, and who can read it. Last changed 27 December 2026.
+What Kestrel sends to its developer's server, and who can read it. Last changed 29 December 2026.
 
 The browser has no usage statistics and reports nothing by itself. It asks GitHub whether there is a new version. The rest is normal browsing: sites you visit see you, your search engine gets what you type if suggestions are on, and WebKit's warning about fraudulent sites is run by Apple.
+
+## Chrome extensions
+
+On the Chrome Web Store's own pages, the browser tells Google that it is Chrome, so that its button works. For extensions added from there, it asks Google for newer versions every few hours. Google gets their ids and versions, and your IP address, without cookies. If you have added none, nothing is asked.
 
 ## Sync
 

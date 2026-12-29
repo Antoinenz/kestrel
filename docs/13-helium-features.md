@@ -105,7 +105,7 @@ Not from Helium; asked for by the owner. Done 2026-12-27 (`Screenshot*.swift`, `
 | Helium | Kestrel | When |
 | --- | --- | --- |
 | Custom keyboard shortcuts | Same. The new tab shortcut is a setting from the start | 2 |
-| All Chrome extensions | Those made for Safari, done 2026-12-26. Many of Chrome's could work too, not all ([05](05-extensions-and-blocking.md#chrome-extensions-later)) | 2, Chrome's later |
+| All Chrome extensions | Those made for Safari, done 2026-12-26. Chrome's from its store, done 2026-12-29: many run, not all ([05](05-extensions-and-blocking.md#chrome-extensions)) | 2 |
 | Import from other browsers, with a first-launch setup | Done 2026-12-26 for bookmarks with their folders and history, without the first-launch setup: Chrome, Helium, Arc, Brave, Edge, Vivaldi, Opera, Chromium, Firefox, Zen, Safari, and bookmark files. From Safari also open tabs, tab groups, the icons of sites and cookies ([below](#from-safari)) | 2 |
 | No password manager | Same: Proton Pass | n/a |
 | Automatic updates (Sparkle) | Done, with a small updater of our own ([14](14-releases.md)) | 1 |

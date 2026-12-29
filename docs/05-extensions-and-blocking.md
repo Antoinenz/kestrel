@@ -49,9 +49,25 @@ Built since 2026-12-26, in `apps/mac/App/Extensions.swift`. It was small enough 
 
 Still open: uBOL prepares its rules again on every start ([Spike 5](spike-results.md)), and native messages are answered for Proton Pass only.
 
-## Chrome extensions (later)
+## Chrome extensions
 
-The owner asked on 2026-12-26 whether Chrome's extensions could run here. **Many can, not all.** The format is the same as Safari's, and `chrome.*` exists in WebKit. Orion, another WebKit browser, does it. Adding one from its folder or ZIP already works for those that use only what WebKit has.
+Built on 2026-12-29. **Many run, not all**, and the app says so before adding one. The format is the same as Safari's, and `chrome.*` exists in WebKit. Ones that were unpacked by hand already worked well.
+
+### Adding from the Chrome Web Store
+
+The store's own "Add to Chrome" button works (`apps/mac/App/ChromeStore.swift`):
+
+- On `chromewebstore.google.com` only, the browser calls itself Chrome (the request and `navigator`), and the page gets the parts of `chrome.webstorePrivate` and `chrome.management` that the button uses. No other site sees any of this. The page's strip that says to switch to Chrome is hidden.
+- Pressing the button opens a sheet (`StoreQuestion.swift`): name, version, what it may do, what it uses that is missing here, and that Chrome extensions aren't officially supported. **Add Anyway**, **Save as ZIP** (to the downloads folder, without adding it) or Cancel.
+- The package is a signed ZIP (`.crx`). `crates/crx` checks that it is signed by the extension that was asked for, and unpacks it without letting anything out of its folder. Its files live in `Extensions/<profile>.store/<id>/<version>`.
+- Newer versions are looked for 90 seconds after the app starts and every 6 hours. One that asks for no more is taken in. One that asks for more waits until the user allows it, in Settings > Extensions.
+- Removing it, in the store or in Settings, deletes its files and data. Private windows can't add one.
+
+`--check-store` runs all of this against a store and packages of its own. It was also tried once against the real store on 2026-12-29: Dark Reader was added with its button and darkened pages.
+
+Google's [terms for the store](https://ssl.gstatic.com/chrome/webstore/intl/en/gallery_tos.html) say its contents are for use with Chrome and are to be reached through Google's own interface. Google can make this stop working whenever it likes. Adding from a folder or ZIP does not depend on it.
+
+### What can't work
 
 Measured on macOS 27 with an extension that asks for everything:
 
@@ -61,10 +77,4 @@ Measured on macOS 27 with an extension that asks for everything:
 | Missing, could be added by us | bookmarks, browsingData, downloads, history, identity, idle, management, notifications, offscreen, omnibox, search, sessions, sidePanel, system, tabGroups, topSites, tts, userScripts |
 | Missing, and hard or impossible | debugger, blocking webRequest (so no full uBlock Origin), proxy, tabCapture, pageCapture, privacy, gcm, declarativeContent, fontSettings, power |
 
-What it would take:
-
-1. **Getting them.** Chrome's `.crx` files are signed ZIPs. Check the signature, unpack, and look for new versions ourselves. Whether Google's terms allow another browser to download from its store has to be read first.
-2. **Filling the gaps.** Put a small script in front of the extension's own that adds the missing parts of `chrome.*` and passes them on to the app. Start with what popular extensions need most: offscreen, notifications, sidePanel, downloads.
-3. **Saying so beforehand.** Read what an extension asks for and tell the user before installing if it can't work.
-
-A first try could be ten popular extensions, to see how many run as they are.
+To fill the gaps, a small script in front of the extension's own could add the missing parts of `chrome.*` and pass them on to the app. Start with what popular extensions need most: offscreen, notifications, sidePanel, downloads.
