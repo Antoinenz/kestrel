@@ -60,8 +60,9 @@ private struct ExtensionsList: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(height: 320)
-            Text("Safari extensions work here. In private windows, only the ones you allow run.").font(.callout).foregroundStyle(.secondary)
+            Text("Safari extensions work here, and many Chrome extensions do too. In private windows, only the ones you allow run.").font(.callout).foregroundStyle(.secondary)
             HStack {
+                Button("Chrome Web Store…") { AppDelegate.shared?.visit(ChromeStore.home) }
                 Button("More in the App Store…") { NSWorkspace.shared.open(URL(string: "macappstore://apps.apple.com/story/id1377753262")!) }
                 Button("Add from a Folder or ZIP…") { isAdding = true }
             }
@@ -104,6 +105,20 @@ private struct ExtensionsList: View {
                 }
             }
             if let trouble = extensions.troubles[row.id] { Label(trouble, systemImage: "exclamationmark.triangle").font(.callout) }
+            if let id = row.known?.store {
+                HStack(spacing: 6) {
+                    Text("From the Chrome Web Store.").foregroundStyle(.secondary)
+                    Button("Show in Store") { if let url = URL(string: "detail/\(id)", relativeTo: ChromeStore.home) { AppDelegate.shared?.visit(url.absoluteURL) } }.buttonStyle(.link)
+                }
+                .font(.callout)
+                if let waiting = row.known?.waiting {
+                    HStack {
+                        Label("Version \(waiting) asks for more access.", systemImage: "arrow.up.circle")
+                        Button("Review Update…") { Task { await extensions.addFromStore(id, in: window) } }
+                    }
+                    .font(.callout)
+                }
+            }
             if let text = detail?.displayDescription, !text.isEmpty { Text(text).lineLimit(3) }
             if let detail { Text(Extensions.explain(detail.requestedPermissions, detail.allRequestedMatchPatterns)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
@@ -114,21 +129,11 @@ private struct ExtensionsList: View {
                 HStack {
                     if let url = extensions.running[row.id]?.optionsPageURL { Button("Options…") { AppDelegate.shared?.visit(url) } }
                     if known.isOn { Button("Restart") { Task { await extensions.restart(row.id, in: window) } }.disabled(extensions.restarting.contains(row.id)) }
-                    Button(known.isFromSafari ? "Delete Its Data…" : "Remove…") { remove(known) }
+                    Button(known.isFromSafari ? "Delete Its Data…" : "Remove…") { Task { await extensions.askToRemove(known, in: window) } }
                 }
             }
         }
         .fixedSize(horizontal: false, vertical: false)
     }
 
-    private func remove(_ one: Extensions.Known) {
-        Task {
-            let alert = NSAlert()
-            alert.messageText = one.isFromSafari ? String(localized: "Turn off “\(one.name)” and delete its data?") : String(localized: "Remove “\(one.name)” and its data?")
-            alert.informativeText = String(localized: "Its data in this browser, such as settings and sign-ins, will be deleted. Safari is not affected.")
-            alert.addButton(withTitle: one.isFromSafari ? String(localized: "Delete Data") : String(localized: "Remove")).hasDestructiveAction = true
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            if await alert.show(in: window) == .alertFirstButtonReturn { await extensions.remove(one.id) }
-        }
-    }
 }

@@ -59,6 +59,7 @@ final class Session {
             return mine.sorted { (order.firstIndex(of: $0.window) ?? .max) < (order.firstIndex(of: $1.window) ?? .max) }
         }
         new.extensions?.openWindow = { [weak self] in self?.newWindow() }
+        new.extensions?.downloads = downloads
         used[info.id] = new
         return new
     }

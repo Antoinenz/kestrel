@@ -14,7 +14,10 @@ extension Tab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
         let policy = await policy(for: action, in: webView)
-        if policy == .allow { dress(preferences, for: action) }
+        if policy == .allow {
+            dress(preferences, for: action)
+            ChromeStore.dress(preferences, for: action)
+        }
         return (policy, preferences)
     }
     private func policy(for action: WKNavigationAction, in view: WKWebView) async -> WKNavigationActionPolicy {

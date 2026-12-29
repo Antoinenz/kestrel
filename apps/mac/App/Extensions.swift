@@ -1,9 +1,10 @@
 import AppKit
+import BrowserCore
 import Observation
 import WebKit
 
-/// The extensions of one profile: those made for Safari that are installed on this Mac, and folders or ZIP files the
-/// user added. Private windows have those the user allows there.
+/// The extensions of one profile: those made for Safari that are installed on this Mac, those from the Chrome Web Store,
+/// and folders or ZIP files the user added. Private windows have those the user allows there.
 @Observable final class Extensions: NSObject {
     /// One the user has turned on at least once. Kept in a file, because WebKit remembers an extension's data but not the extension.
     struct Known: Codable, Identifiable {
@@ -18,6 +19,10 @@ import WebKit
         var isInPrivate: Bool?
         /// Granted later, on top of what it asked for when it was turned on.
         var permissions: Set<String> = [], sites: Set<String> = []
+        /// The id in the Chrome Web Store, and the version from there. Nothing for the others.
+        var store: String?, version: String?
+        /// A newer version that asks for more than this one, and waits to be allowed.
+        var waiting: String?
         var isFromSafari: Bool { path.hasSuffix(".appex") }
     }
     private(set) var known: [Known] = []
@@ -27,6 +32,12 @@ import WebKit
     private(set) var troubles: [String: String] = [:]
     /// Those that stop and start again right now. Their buttons keep their place.
     private(set) var restarting: Set<String> = []
+
+    /// Where a package is saved to, if the user wants the file.
+    @ObservationIgnored weak var downloads: Downloads?
+    /// Those from the store that the user is being asked about.
+    @ObservationIgnored private var asking: Set<String> = []
+    @ObservationIgnored private var updating: Task<Void, Never>?
 
     @ObservationIgnored let controller: WKWebExtensionController
     @ObservationIgnored private let file: URL?
@@ -46,6 +57,7 @@ import WebKit
         super.init()
         controller.delegate = self
         if let file, let data = try? Data(contentsOf: file) { known = (try? JSONDecoder().decode([Known].self, from: data)) ?? [] }
+        if id != nil, known.contains(where: { $0.store != nil }) { keepUpdated() }
         guard known.contains(where: \.isOn) else { return }
         starting = Task {
             // One after the other, because reading their rules takes a lot of memory.
@@ -128,6 +140,7 @@ import WebKit
     /// When the profile is deleted.
     func stop() {
         starting?.cancel()
+        updating?.cancel()
         for context in running.values { try? controller.unload(context) }
         running = [:]
     }
@@ -166,6 +179,8 @@ import WebKit
             if let record = await controller.dataRecord(ofTypes: types, for: context) { await controller.removeData(ofTypes: types, from: [record]) }
         }
         turnOff(id)
+        // Its files are the app's own, unlike those of one that was added from a folder.
+        if let store = known.first(where: { $0.id == id })?.store { try? FileManager.default.removeItem(at: packages.appending(path: store)) }
         known.removeAll { $0.id == id }
         save()
         showButtons()
@@ -191,6 +206,118 @@ import WebKit
         known.append(Known(id: id, path: path, base: UUID(), name: name))
         save()
         await turnOn(id)
+    }
+
+    /// Asks first. True if it is gone.
+    @discardableResult func askToRemove(_ one: Known, in window: NSWindow?) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = one.isFromSafari ? String(localized: "Turn off “\(one.name)” and delete its data?") : String(localized: "Remove “\(one.name)” and its data?")
+        alert.informativeText = String(localized: "Its data in this browser, such as settings and sign-ins, will be deleted. Safari is not affected.")
+        alert.addButton(withTitle: one.isFromSafari ? String(localized: "Delete Data") : String(localized: "Remove")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard await alert.show(in: window) == .alertFirstButtonReturn else { return false }
+        await remove(one.id)
+        return true
+    }
+
+    // MARK: From Chrome's store
+
+    /// Where the files of those from the store are: a folder of the profile's own.
+    var packages: URL {
+        file.map { URL(filePath: $0.deletingPathExtension().path + ".store") } ?? FileManager.default.temporaryDirectory.appending(path: "extensions-\(ProcessInfo.processInfo.processIdentifier)")
+    }
+
+    /// Fetches one, shows what it is, and adds it if the user says so. Also how a newer version that asks for more gets
+    /// in. True if it is here afterwards.
+    @discardableResult func addFromStore(_ id: String, in window: NSWindow?) async -> Bool {
+        guard let window, asking.insert(id).inserted else { return false }
+        defer { asking.remove(id) }
+        let question = StoreQuestion(id: id, isUpdate: known.contains { $0.store == id })
+        let (answer, package) = await question.ask(on: window, into: packages)
+        guard let package else { return false }
+        if answer == .zip { await save(package, in: window) }
+        guard answer == .add else {
+            package.discard()
+            return false
+        }
+        await install(package)
+        if let trouble = troubles[id] {
+            let alert = NSAlert()
+            (alert.messageText, alert.informativeText) = (String(localized: "“\(package.name)” was added, but couldn’t be started"), trouble)
+            await alert.show(in: window)
+        }
+        return true
+    }
+
+    /// Takes a package in, in place of an older one if there is one. What it has saved stays.
+    private func install(_ package: ChromeStore.Package) async {
+        if let i = known.firstIndex(where: { $0.store == package.id }) {
+            let old = known[i].path
+            (known[i].path, known[i].version, known[i].name, known[i].waiting) = (package.folder.path, package.version, package.name, nil)
+            save()
+            if known[i].isOn { await restart(package.id) } else { showButtons() }
+            try? FileManager.default.removeItem(atPath: old)
+        } else {
+            known.append(Known(id: package.id, path: package.folder.path, base: UUID(), name: package.name, store: package.id, version: package.version))
+            save()
+            await turnOn(package.id)
+        }
+        package.discard(keeping: true)
+        if controller.configuration.identifier != nil { keepUpdated() }
+    }
+
+    /// The package's ZIP, in the downloads folder.
+    private func save(_ package: ChromeStore.Package, in window: NSWindow) async {
+        guard let downloads else { return }
+        let name = String(package.name.replacing("/", with: "-").replacing(":", with: "-").drop { $0 == "." }.prefix(80))
+        let file = downloads.free("\(name) \(package.version).zip")
+        do {
+            try chromeZip(package: package.file.path, id: package.id, to: file.path)
+            downloads.add(file, from: URL(string: "detail/\(package.id)", relativeTo: ChromeStore.home)?.absoluteURL)
+        } catch {
+            Trail.add("extension not saved", error)
+            let alert = NSAlert()
+            alert.messageText = String(localized: "“\(package.name)” couldn’t be saved")
+            alert.informativeText = String(localized: "The downloads folder can’t be written to.")
+            await alert.show(in: window)
+        }
+    }
+
+    /// Now and then, while the app runs.
+    private func keepUpdated() {
+        guard updating == nil, !Session.isCheck else { return }
+        updating = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(90))
+            while !Task.isCancelled, self != nil {
+                await self?.update()
+                try? await Task.sleep(for: .seconds(6 * 3600))
+            }
+        }
+    }
+
+    /// Looks for newer versions of those from the store. One that asks for more than the one here waits to be allowed.
+    func update() async {
+        for one in known {
+            guard let id = one.store, let version = one.version, let address = ChromeStore.newer(id, version), let (answer, _) = try? await OpenProfile.web.data(from: address),
+                  let offered = chromeUpdateIn(answer: String(decoding: answer, as: UTF8.self), installed: version), offered != one.waiting,
+                  let package = try? await ChromeStore.fetch(id, into: packages) else { continue }
+            // It may have been removed in the meantime.
+            guard known.contains(where: { $0.store == id }), let new = package.read else {
+                package.discard()
+                continue
+            }
+            if let old = try? await Self.read(one.path), !Self.asksForMore(new, than: old) {
+                await install(package)
+            } else {
+                change(one.id) { $0.waiting = package.version }
+                package.discard()
+            }
+        }
+    }
+    static func asksForMore(_ new: WKWebExtension, than old: WKWebExtension) -> Bool {
+        if !new.requestedPermissions.subtracting(old.requestedPermissions).isEmpty { return true }
+        if old.allRequestedMatchPatterns.contains(where: { $0.matchesAllHosts || $0.matchesAllURLs }) { return false }
+        return !Set(new.allRequestedMatchPatterns.map(\.string)).isSubset(of: old.allRequestedMatchPatterns.map(\.string))
     }
 
     static func explain(_ permissions: Set<WKWebExtension.Permission>, _ sites: Set<WKWebExtension.MatchPattern>) -> String {
