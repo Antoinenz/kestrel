@@ -151,6 +151,7 @@ private struct AppearancePage: View {
     @AppStorage("showsLinks") private var showsLinks = true
     @AppStorage("showsOutline") private var showsOutline = true
     @AppStorage("roundsPage") private var roundsPage = true
+    @AppStorage("hidesChromeAdverts") private var hidesChromeAdverts = true
 
     private enum Place { case top, side, toolbar }
     private var place: Binding<Place> {
@@ -186,6 +187,7 @@ private struct AppearancePage: View {
                 Toggle("Show a link’s address when pointing at it", isOn: $showsLinks)
                 Toggle("Draw a thin line around the page", isOn: $showsOutline)
                 Toggle("Round the corners of the page", isOn: $roundsPage)
+                Toggle("Hide Google’s adverts for Chrome", isOn: $hidesChromeAdverts)
             }
             Divider()
             Choices("Show in the toolbar:") {

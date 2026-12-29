@@ -111,6 +111,7 @@ final class OpenProfile {
         c.userContentController.addUserScript(WKUserScript(source: PageFacts.room, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         c.userContentController.add(PageWatcher(), contentWorld: .defaultClient, name: "touched")
         ChromeStore.install(into: c.userContentController)
+        Adverts.install(into: c.userContentController)
         let add = Selector(("_addUserStyleSheet:"))
         if let slim = Self.slimBar, c.userContentController.responds(to: add) { c.userContentController.perform(add, with: slim) }
         // For Inspect Element in the context menu.

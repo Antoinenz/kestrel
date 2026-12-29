@@ -9,7 +9,7 @@ enum Settings {
     static func start() {
         UserDefaults.standard.register(defaults: [
             "restoresTabs": true, "holdsToQuit": true, "caching": Caching.standard.rawValue, "preloadsTopHit": true, "preloadsSearches": true, "preconnectsLinks": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
-            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
+            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "hidesChromeAdverts": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
         chooseEngine()
@@ -55,6 +55,7 @@ enum Settings {
     static var showsStar: Bool { flag("showsStar") }
     static var showsExtensions: Bool { flag("showsExtensions") }
     static var showsProfile: Bool { flag("showsProfile") }
+    static var hidesChromeAdverts: Bool { flag("hidesChromeAdverts") }
     /// Where the link under the pointer leads.
     static var showsLinks: Bool { flag("showsLinks") }
     /// A thin line around the page.
