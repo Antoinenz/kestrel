@@ -26,6 +26,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var siteButton: IconButton { bar.site }
     private(set) lazy var strip = TabStrip(browser: self)
     private(set) lazy var bar = Toolbar(browser: self)
+    private(set) lazy var marks = BookmarksBar(browser: self)
     var downloadsButton: DownloadButton { bar.downloads }
     var downloadsPanel: DownloadsPanel?
     var root: RootView? { window.contentView as? RootView }
@@ -52,9 +53,10 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         window.minSize = NSSize(width: 480, height: 320)
         // Private windows are always dark, so nobody takes one for another window.
         if profile.id == nil { window.appearance = NSAppearance(named: .darkAqua) }
-        let root = RootView(strip: strip, bar: bar, content: area, find: find, list: omnibox.list, card: strip.card)
+        let root = RootView(strip: strip, bar: bar, marks: marks, content: area, find: find, list: omnibox.list, card: strip.card)
         root.makeMenu = { [weak self] in self?.menu() ?? NSMenu() }
         window.contentView = root
+        marks.reload()
         placeTabs()
         hideBars(Settings.hidesBars)
         root.isTyping = { [weak self] in self?.omnibox.isEditing == true }
@@ -703,6 +705,8 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         session.bookmarksChanged()
     }
     func bookmarksChanged() {
+        marks.reload()
+        placeTabs()
         bar.showStar()
         home?.bookmarksChanged()
     }
@@ -714,6 +718,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         placeTabs()
     }
     private func placeTabs() {
+        root?.showsMarks = Settings.showsBookmarksBar && !marks.isEmpty
         root?.isSquare = !Settings.roundsPage
         strip.isAtSide = Settings.hasTabsAtSide
         strip.isInToolbar = Settings.hasTabsInToolbar

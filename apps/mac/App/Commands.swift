@@ -34,6 +34,7 @@ extension Command {
     static var duplicateTab: Self { .init(title: String(localized: "Duplicate Tab"), symbol: "plus.square.on.square", action: #selector(BrowserWindow.duplicateTab)) }
     static var pinTab: Self { .init(title: String(localized: "Pin Tab"), symbol: "pin", action: #selector(BrowserWindow.pinTab)) }
     static var sideTabs: Self { .init(title: String(localized: "Show Tabs at the Side"), symbol: "sidebar.leading", action: #selector(AppDelegate.toggleSideTabs)) }
+    static var bookmarksBar: Self { .init(title: String(localized: "Show Bookmarks Bar"), symbol: "bookmark", action: #selector(AppDelegate.toggleBookmarksBar), key: "b", flags: [.command, .shift]) }
     static var toolbarTabs: Self { .init(title: String(localized: "Show Tabs in the Toolbar"), symbol: "menubar.rectangle", action: #selector(AppDelegate.toggleToolbarTabs)) }
     /// The same key as for hiding the toolbar in the Finder and other apps.
     static var hideBars: Self { .init(title: String(localized: "Hide Tabs and Toolbar"), symbol: "rectangle.topthird.inset.filled", action: #selector(BrowserWindow.toggleBars), key: "t", flags: [.command, .option]) }

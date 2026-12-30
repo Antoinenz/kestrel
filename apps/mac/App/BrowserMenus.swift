@@ -44,7 +44,7 @@ extension BrowserWindow {
     private var libraryItems: [NSMenuItem] {
         [.holder(String(localized: "History"), "clock", NSMenu([Command.history.item(for: self), Command.reopenTab.item(for: self), Command.restoreSession.item(for: self)] + historyItems)),
          downloadsItem,
-         .holder(String(localized: "Bookmarks"), "star", NSMenu([Command.bookmark.item(for: self), Command.bookmarks.item(for: self)] + bookmarkItems)),
+         .holder(String(localized: "Bookmarks"), "star", NSMenu([Command.bookmark.item(for: self), Command.bookmarks.item(for: self), Command.bookmarksBar.item(for: self)] + bookmarkItems)),
          Command.extensions.item(for: self)]
     }
     private var downloadsItem: NSMenuItem {

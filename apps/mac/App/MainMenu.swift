@@ -49,7 +49,7 @@ enum MainMenu {
             item(String(localized: "Find Previous"), #selector(BrowserWindow.findPrevious), "g", [.command, .shift]),
         ])
         let view = menu(String(localized: "View"), [
-            Command.sideTabs.item, Command.toolbarTabs.item,
+            Command.sideTabs.item, Command.toolbarTabs.item, Command.bookmarksBar.item,
             .separator(),
             Command.hideBars.item,
             .separator(),

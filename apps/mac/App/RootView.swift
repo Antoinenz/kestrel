@@ -36,12 +36,15 @@ final class RootView: NSView {
     var isSquare = false { didSet { needsLayout = true } }
     /// The window buttons are not there in full screen.
     var isFullScreen = false { didSet { needsLayout = true } }
-    private let strip: TabStrip, bar: NSView, content: PageArea, find: NSView, list: NSView
-    init(strip: TabStrip, bar: NSView, content: PageArea, find: NSView, list: NSView, card: NSView) {
-        (self.strip, self.bar, self.content, self.find, self.list) = (strip, bar, content, find, list)
+    /// The row of bookmarks is there, below the toolbar.
+    var showsMarks = false { didSet { marks.isHidden = !showsMarks; if showsMarks != oldValue { needsLayout = true } } }
+    private let strip: TabStrip, bar: NSView, marks: NSView, content: PageArea, find: NSView, list: NSView
+    init(strip: TabStrip, bar: NSView, marks: NSView, content: PageArea, find: NSView, list: NSView, card: NSView) {
+        (self.strip, self.bar, self.marks, self.content, self.find, self.list) = (strip, bar, marks, content, find, list)
         super.init(frame: .zero)
         wantsLayer = true
-        for view in [content, find, column, shelf, strip, edge, list, bar, card] { addSubview(view) }
+        marks.isHidden = true
+        for view in [content, find, column, shelf, strip, edge, marks, list, bar, card] { addSubview(view) }
         edge.onDrag = { [weak self] x in
             guard let self else { return }
             let width = (isMirrored ? bounds.width - x : x) - Look.gap
@@ -93,6 +96,7 @@ final class RootView: NSView {
             }
             if !hidesBars { lay(content, rim, header, bounds.width - rim * 2, bounds.height - header - rim) }
         }
+        if showsMarks { lay(marks, gap, header - row - gap + up, width, row) }
         lay(shelf, 0, up, bounds.width, header)
         (shelf.isHidden, column.isHidden) = (!hidesBars, !hidesBars || side == nil)
         // The tabs in the toolbar and the suggestions follow it.
@@ -107,7 +111,9 @@ final class RootView: NSView {
             button.isHidden = isAway && !isFullScreen && !isFading
         }
     }
-    private var header: CGFloat { side == nil && !isCompact ? Look.header : Look.gap + Look.row + Look.gap }
+    private var header: CGFloat {
+        (side == nil && !isCompact ? Look.header : Look.gap + Look.row + Look.gap) + (showsMarks ? Look.row + Look.gap : 0)
+    }
     /// Where the tabs are, or would be if the bars were not hidden: a row at the top, or a column at the side.
     var tabZone: NSRect {
         guard side != nil else { return NSRect(x: 0, y: 0, width: bounds.width, height: Look.gap + Look.row + Look.gap) }
@@ -155,7 +161,7 @@ final class RootView: NSView {
     }
     private func slide(_ isIn: Bool) {
         guard hidesBars, isIn != showsBars else { return }
-        let parts = [shelf, column, strip, bar], old = parts.map { $0.layer?.presentation()?.frame ?? $0.frame }
+        let parts = [shelf, column, strip, bar, marks], old = parts.map { $0.layer?.presentation()?.frame ?? $0.frame }
         let lights = isFullScreen ? [] : buttonsOfWindow, before = lights.map { $0.isHidden ? 0 : $0.layer?.presentation()?.opacity ?? 1 }
         isFading = !isIn && window?.isVisible == true && Motion.amount != .none
         showsBars = isIn

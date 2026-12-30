@@ -9,7 +9,7 @@ enum Settings {
     static func start() {
         UserDefaults.standard.register(defaults: [
             "restoresTabs": true, "holdsToQuit": true, "caching": Caching.standard.rawValue, "preloadsTopHit": true, "preloadsSearches": true, "preconnectsLinks": true, "syncsBookmarks": true, "syncsHistory": true, "searchEngine": "duckduckgo", "updatesAutomatically": true, "suggestsSearches": true, "suggestsHistory": true,
-            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "hidesChromeAdverts": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
+            "showsWholeAddress": false, "showsStar": true, "showsExtensions": true, "showsProfile": true, "showsLinks": true, "showsOutline": true, "roundsPage": true, "hidesChromeAdverts": true, "showsSites": true, "tabsAtSide": false, "tabsInToolbar": false, "showsBookmarksBar": true, "hidesBars": false, "sideWidth": 200, "look": Look.system.rawValue,
         ])
         dress()
         chooseEngine()
@@ -76,6 +76,10 @@ enum Settings {
         }
     }
     /// What new windows start with: how it was chosen last.
+    static var showsBookmarksBar: Bool {
+        get { flag("showsBookmarksBar") }
+        set { UserDefaults.standard.set(newValue, forKey: "showsBookmarksBar") }
+    }
     static var hidesBars: Bool {
         get { flag("hidesBars") }
         set { UserDefaults.standard.set(newValue, forKey: "hidesBars") }

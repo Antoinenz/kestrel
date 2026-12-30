@@ -146,6 +146,7 @@ private struct AppearancePage: View {
     @AppStorage("showsSites") private var showsSites = true
     @AppStorage("showsWholeAddress") private var showsWholeAddress = false
     @AppStorage("showsStar") private var showsStar = true
+    @AppStorage("showsBookmarksBar") private var showsBookmarksBar = true
     @AppStorage("showsExtensions") private var showsExtensions = true
     @AppStorage("showsProfile") private var showsProfile = true
     @AppStorage("showsLinks") private var showsLinks = true
@@ -191,12 +192,13 @@ private struct AppearancePage: View {
             }
             Divider()
             Choices("Show in the toolbar:") {
+                Toggle("Bookmarks bar", isOn: $showsBookmarksBar)
                 Toggle("Bookmark star", isOn: $showsStar)
                 Toggle("Extensions", isOn: $showsExtensions)
                 Toggle("Profile", isOn: $showsProfile)
             }
         }
-        .onChange(of: [tabsAtSide, tabsInToolbar, showsSites, showsWholeAddress, showsStar, showsExtensions, showsProfile, showsLinks, showsOutline, roundsPage]) { session.followSettings() }
+        .onChange(of: [tabsAtSide, tabsInToolbar, showsSites, showsWholeAddress, showsBookmarksBar, showsStar, showsExtensions, showsProfile, showsLinks, showsOutline, roundsPage]) { session.followSettings() }
         .onChange(of: look) { Settings.dress() }
     }
 }

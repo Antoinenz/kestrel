@@ -162,6 +162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(toggleSideTabs):
             item.state = Settings.hasTabsAtSide ? .on : .off
             return true
+        case #selector(toggleBookmarksBar):
+            item.state = Settings.showsBookmarksBar ? .on : .off
+            return true
         case #selector(toggleToolbarTabs):
             item.state = Settings.hasTabsInToolbar ? .on : .off
             return true
@@ -198,6 +201,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func toggleSideTabs(_ sender: Any?) {
         Settings.hasTabsAtSide.toggle()
+        session.followSettings()
+    }
+    @objc func toggleBookmarksBar(_ sender: Any?) {
+        Settings.showsBookmarksBar.toggle()
         session.followSettings()
     }
     @objc func toggleToolbarTabs(_ sender: Any?) {
