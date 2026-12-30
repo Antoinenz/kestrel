@@ -18,6 +18,7 @@ extension Checks {
         await until("a file arrives") { downloads.items.first?.state == .done }
         let done = downloads.items[0]
         expect(done.received == 10 && done.total == 10 && done.source?.path() == "/notes", "with its size and where it came from: \(done.received) of \(done.total)")
+        expect(done.link == done.source && done.page?.path() == "/article", "and the page it was on: \(done.page as Any)")
         expect(!button.isHidden && button.progress == nil && button.contentTintColor == .controlAccentColor, "the button shows that there is something new")
 
         window.go(to: site.appending(path: "big"))
@@ -25,6 +26,8 @@ extension Checks {
         let big = downloads.items[0]
         await until("the button shows how far it is") { button.progress.map { $0 > 0.2 && $0 < 0.3 } ?? false }
         expect(big.total == 4_000_000 && downloads.isRunning && isThere("big.bin"), "of a known size: \(big.received) of \(big.total)")
+        expect(button.isRunning && button.image?.accessibilityDescription == String(localized: "Downloads"), "with a ring around the arrow")
+        await picture(window, "96-downloads-ring")
 
         window.showDownloads(nil)
         guard let panel = window.downloadsPanel else { return expect(false, "the list opens") }
@@ -38,7 +41,7 @@ extension Checks {
         }
         await picture(window, "96-downloads-window")
         panel.copyLink(done)
-        expect(board.string(forType: .URL) == done.source?.absoluteString, "the link can be copied")
+        expect(board.string(forType: .URL) == done.link?.absoluteString && board.string(forType: .string) == done.link?.absoluteString, "the link can be copied")
 
         downloads.cancel(big)
         await until("cancelling stops it, and what is left of it goes") { big.state == .stopped && !isThere("big.bin") && !downloads.isRunning }
@@ -58,6 +61,32 @@ extension Checks {
         expect(downloads.items.count == 2 && isThere("notes.txt"), "taking one off the list leaves the file")
         downloads.clear()
         expect(downloads.items.isEmpty && !button.isHidden, "a cleared list is still there while it is open")
+
+        window.window.makeFirstResponder(nil)
+        window.downloadsPanel?.close()
+        let tabs = window.tabs.count
+        panel.openPage(done)
+        await until("the page a download came from can be opened") { window.tabs.count == tabs + 1 && window.selected?.title == "Article" }
+        window.close(window.selected!)
+
+        // Asked for from outside the frame that holds it, WebKit at times says nothing at all, neither yes nor no.
+        downloads.patience = 1.5
+        window.window.makeFirstResponder(nil)
+        window.downloadsPanel?.close()
+        window.go(to: site.appending(path: "framed"))
+        await until("a page with a shut-off frame") { window.selected?.title == "Framed" && window.selected?.isLoading == false }
+        var held: URL?
+        await until("which holds a picture") {
+            held = (await js(window.selected!, "return window.held ?? ''") as? String).flatMap(URL.init(string:))
+            return held?.scheme == "blob"
+        }
+        if let held { window.download(held) }
+        await until("asked for from outside, it arrives or says that it can’t, and does not wait for ever") {
+            guard let first = downloads.items.first, first.source == held else { return false }
+            return first.state != .running
+        }
+        downloads.clear()
+        downloads.patience = 10
 
         // What a file looks like
         window.window.makeFirstResponder(nil)

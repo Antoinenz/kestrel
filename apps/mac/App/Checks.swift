@@ -475,10 +475,10 @@ final class Checks {
 
     /// What a right click in the page would show. The menu itself is emptied before it opens, so nothing appears on screen.
     /// Each click gets a new window, because WebKit waits for the end of a menu that never opened.
-    private func rightClick(on selector: String, first script: String = "") async -> (BrowserWindow, NSMenu)? {
+    private func rightClick(on selector: String, first script: String = "", page: String = "Article") async -> (BrowserWindow, NSMenu)? {
         let window = session.newWindow()
-        window.go(to: site.appending(path: "article"))
-        for _ in 0..<200 where window.selected?.title != "Article" || window.selected?.isLoading == true { try? await Task.sleep(for: .milliseconds(20)) }
+        window.go(to: site.appending(path: page.lowercased()))
+        for _ in 0..<200 where window.selected?.title != page || window.selected?.isLoading == true { try? await Task.sleep(for: .milliseconds(20)) }
         _ = await js(window.selected, script)
         guard let view = window.selected?.webView as? PageView,
               let at = await js(window.selected, "const r = document.querySelector('\(selector)').getBoundingClientRect(); return [r.x + 5, r.y + r.height / 2]") as? [Double] else { return nil }
@@ -540,6 +540,33 @@ final class Checks {
             choose("Download Linked File", in: file)
             await until("a link is downloaded") { FileManager.default.fileExists(atPath: self.session.downloads.folder.appending(path: "notes.txt").path) }
         } else { expect(false, "a right click on a file opens a menu") }
+        // A picture that only a shut-off frame holds, as some chat sites show theirs.
+        if let (_, picture) = await rightClick(on: "iframe", first: "while (!window.held) await new Promise(done => setTimeout(done, 50))", page: "Framed") {
+            expect(names(picture).contains("Save Image") && names(picture).contains("Save Image As…") && !names(picture).contains("Download Image"), "a picture is saved, as it is or as the user likes")
+            let before = session.downloads.items.count
+            choose("Save Image", in: picture)
+            await until("its picture is saved too") { session.downloads.items.count == before + 1 && session.downloads.items[0].state == .done && session.downloads.items[0].received > 0 }
+        } else { expect(false, "a right click on the picture opens a menu") }
+        if let (_, picture) = await rightClick(on: "iframe", first: "while (!window.held) await new Promise(done => setTimeout(done, 50))", page: "Framed") {
+            let chosen = session.downloads.folder.appending(path: "chosen.jpeg"), before = session.downloads.items.count, asked = SaveImage.ask
+            var offered: [String] = [], suggested = ""
+            SaveImage.ask = { name, types, folder, _ in
+                (suggested, offered) = (name, types.compactMap(\.preferredFilenameExtension))
+                return (chosen, .jpeg)
+            }
+            choose("Save Image As…", in: picture)
+            await until("or goes where the user says") { session.downloads.items.count == before + 1 && session.downloads.items[0].state == .done }
+            expect(offered.first == "png" && offered.contains("jpeg") && suggested.hasSuffix(".png"), "with the name it came with, \(suggested), and the formats \(offered)")
+            expect(session.downloads.items[0].file == chosen && (try? Data(contentsOf: chosen).prefix(3)) == Data([0xff, 0xd8, 0xff]), "in the format they chose")
+            SaveImage.ask = { _, _, _, _ in nil }
+            if let (_, again) = await rightClick(on: "iframe", first: "while (!window.held) await new Promise(done => setTimeout(done, 50))", page: "Framed") {
+                let count = session.downloads.items.count
+                choose("Save Image As…", in: again)
+                try? await Task.sleep(for: .seconds(1))
+                expect(session.downloads.items.count == count, "and nothing is left of one that they call off")
+            }
+            SaveImage.ask = asked
+        } else { expect(false, "a right click on the picture opens a menu again") }
         if let (_, field) = await rightClick(on: "textarea", first: "const t = document.querySelector('textarea'); t.value = 'kestrel'; t.focus(); t.select()") {
             print("      ", field.items.map { $0.identifier?.rawValue ?? "-" }.joined(separator: " | "), field.automaticallyInsertsWritingToolsItems)
         }
@@ -3451,6 +3478,9 @@ enum TestSite {
         (0..<n).map { "<h2>Part \($0)</h2><p>\(String(repeating: "Some words about part \($0). ", count: 25))</p><div class=b style='background:hsl(\($0 * 47 % 360) 70% 55%)'></div>" }.joined()
     }
     static let pages = [
+        // A shut-off frame from another site, whose picture is at an address that only the frame can read.
+        "/framed": "<title>Framed</title><iframe sandbox=allow-scripts style='position:fixed;left:0;top:0;width:200px;height:200px;border:0'></iframe><script>onmessage=e=>window.held=e.data;document.querySelector('iframe').src=location.origin.replace(/\\/\\/[^:]+/,location.hostname=='localhost'?'//127.0.0.1':'//localhost')+'/held'</script>",
+        "/held": "<style>body{margin:0}img{display:block;width:200px;height:200px}</style><img id=i><script>const c=document.createElement('canvas');c.width=c.height=8;c.getContext('2d').fillRect(0,0,8,8);c.toBlob(b=>{const u=URL.createObjectURL(b);i.onload=()=>parent.postMessage(u,'*');i.src=u})</script>",
         "/article": "<title>Article</title>\(look)<a id=blank target=_blank href=/other>Other</a> <a id=file href=/notes>Notes</a><textarea></textarea>\(blocks(60))",
         // Half a second of silence, over and over.
         "/player": "<title>Player</title><audio id=a loop muted></audio><script>const n=4000,d=new DataView(new ArrayBuffer(44+n*2)),w=(o,s)=>[...s].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');d.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*2,true);a.src=URL.createObjectURL(new Blob([d],{type:'audio/wav'}));a.play().catch(()=>{})</script>",
