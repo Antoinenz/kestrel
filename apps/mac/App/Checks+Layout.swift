@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import BrowserCore
 import WebKit
 
 /// Where the bars and the page are.
@@ -374,6 +375,37 @@ extension Checks {
         view.frame = NSRect(x: 0, y: 200, width: view.holder.bounds.width, height: view.holder.bounds.height - 200)
         expect(view.convert(view.bounds, to: area).minY == 0, "a docked inspector is below the page \(view.convert(view.bounds, to: area))")
         view.frame = view.holder.bounds
+    }
+
+    /// The row of bookmarks below the toolbar.
+    func bookmarksBar(_ window: BrowserWindow) async {
+        let marks = window.marks, root = window.root!, core = window.profile.marks
+        root.layoutSubtreeIfNeeded()
+        expect(marks.isHidden, "there is no row for bookmarks while there are none")
+        let page = window.area.frame
+        core.saveBookmark(url: site.appending(path: "article").absoluteString, title: "Article")
+        core.changeBookmark(page: KeptPage(url: site.appending(path: "other").absoluteString, title: "Other", time: 4_000_000_000, folder: "Reading\nLater"), title: "Other", folder: "Reading\nLater")
+        session.bookmarksChanged()
+        root.layoutSubtreeIfNeeded()
+        var shown: [BookmarkButton] { marks.subviews.compactMap { $0 as? BookmarkButton }.filter { !$0.isHidden } }
+        expect(!marks.isHidden && shown.map { $0.accessibilityLabel() ?? "" } == ["Article", "Reading"], "it has the bookmarks and folders that are in none: \(shown.map { $0.accessibilityLabel() ?? "" })")
+        expect(window.area.frame.height == page.height - Look.row - Look.gap && marks.frame.minY >= window.bar.frame.maxY, "below the toolbar, and above the page")
+        await picture(window, "140-bookmarks-bar")
+        shown.first?.open(false)
+        await until("a click opens one") { window.selected?.title == "Article" }
+        for i in 0..<30 { core.saveBookmark(url: "https://site\(i).example/", title: "A bookmark with a long name \(i)") }
+        session.bookmarksChanged()
+        root.layoutSubtreeIfNeeded()
+        let more = marks.subviews.compactMap { $0 as? IconButton }.first { !($0 is BookmarkButton) }
+        expect(shown.count < 32 && more?.isHidden == false && shown.allSatisfy { $0.frame.maxX <= more!.frame.minX }, "what has no room is left to a menu: \(shown.count) shown")
+        await picture(window, "140-bookmarks-bar-full")
+        set(["showsBookmarksBar": false], window)
+        expect(marks.isHidden && window.area.frame.height == page.height, "and it can be put away")
+        set(["showsBookmarksBar": true], window)
+        for mark in core.bookmarks() { core.forgetBookmark(url: mark.url, folder: mark.folder) }
+        session.bookmarksChanged()
+        root.layoutSubtreeIfNeeded()
+        expect(marks.isHidden && window.area.frame.height == page.height, "it goes with the last bookmark")
     }
 
     func squarePage(_ window: BrowserWindow) async {
