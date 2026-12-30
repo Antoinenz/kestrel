@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0
+
+### New
+
+- A bookmarks bar below the toolbar, with your bookmarks and folders. Show or hide it with Shift-Command-B, or in Settings, Appearance
+
 ## 0.15.0
 
 ### New
