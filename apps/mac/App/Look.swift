@@ -5,6 +5,8 @@ enum Look {
     static let row: CGFloat = 28
     static let gap: CGFloat = 3
     static let corner: CGFloat = 8
+    /// Between a button of the bar and the menu or panel it opens.
+    static let menuGap: CGFloat = 4
     /// Classic: tabs, then toolbar.
     static let header = gap + row + gap + row + gap
 

@@ -147,7 +147,7 @@ final class Toolbar: NSView {
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Relaunch Now"), action: #selector(AppDelegate.relaunchToUpdate), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "What’s New"), action: #selector(AppDelegate.showNews), keyEquivalent: "")
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: update.bounds.maxY + 4), in: update)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: update.menuY), in: update)
     }
 
     /// Three dots, one above the other.
@@ -294,6 +294,44 @@ private final class UpdateButton: NSButton {
     }
 }
 
+extension NSView {
+    /// Where to pop up a menu below this so that a little room is left. AppKit puts the first item there, and the menu
+    /// itself begins 5 points above it.
+    var menuY: CGFloat {
+        let below = Look.menuGap + 5
+        return isFlipped ? bounds.maxY + below : -below
+    }
+}
+
+extension NSPopover {
+    /// Below the button with a little room. AppKit keeps the arrow at the edge of the view that it is given, whatever
+    /// part of it is asked for, so it gets one that is larger than the button and lets every click through.
+    func hang(from button: NSView) {
+        guard let root = button.window?.contentView else { return }
+        let perch = Perch(frame: root.convert(button.bounds, from: button).insetBy(dx: 0, dy: -Look.menuGap))
+        // It stays with its button when the window changes size.
+        perch.autoresizingMask = [perch.frame.midX > root.bounds.midX ? .minXMargin : .maxXMargin, root.isFlipped ? .maxYMargin : .minYMargin]
+        root.addSubview(perch)
+        perch.leaves(with: self)
+        show(relativeTo: perch.bounds, of: perch, preferredEdge: perch.isFlipped ? .maxY : .minY)
+    }
+}
+
+private final class Perch: NSView {
+    private var watch: (any NSObjectProtocol)?
+    override var isFlipped: Bool { superview?.isFlipped ?? false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func leaves(with popover: NSPopover) {
+        watch = NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification, object: popover, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let watch = self.watch { NotificationCenter.default.removeObserver(watch) }
+                self.removeFromSuperview()
+            }
+        }
+    }
+}
+
 /// A borderless symbol that gets a rounded background under the pointer.
 class IconButton: NSButton {
     /// The one the pointer is over. A button is not always told that the pointer has left: not while a menu is open, or
@@ -348,7 +386,7 @@ class IconButton: NSButton {
         Self.under?.hovered = false
         isOpen = true
         NotificationCenter.default.addObserver(self, selector: #selector(menuGoing), name: Self.going, object: menu)
-        menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        menu.popUp(positioning: nil, at: NSPoint(x: isLate != isMirrored ? end : start, y: menuY), in: self)
         NotificationCenter.default.removeObserver(self, name: Self.going, object: menu)
         rest()
         if let next = instead { Task { next.press(at: ProcessInfo.processInfo.systemUptime) } }

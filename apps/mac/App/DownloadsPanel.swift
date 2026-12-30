@@ -15,7 +15,7 @@ final class DownloadsPanel: NSObject, NSPopoverDelegate {
         let host = NSHostingController(rootView: DownloadsView(panel: self))
         host.sizingOptions = .preferredContentSize
         (popover.contentViewController, popover.behavior, popover.delegate, popover.animates) = (host, .transient, self, Motion.amount == .all)
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: button.isFlipped ? .maxY : .minY)
+        popover.hang(from: button)
         // For the keyboard, but only if the window has it.
         if browser?.window.isKeyWindow == true { host.view.window?.makeKey() }
         downloads.looked()

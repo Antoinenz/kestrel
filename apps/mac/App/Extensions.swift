@@ -424,7 +424,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             NotificationCenter.default.addObserver(self, selector: #selector(popupCloses), name: NSPopover.willCloseNotification, object: popover)
             popup = (id, popover, nil)
         }
-        action.popupPopover?.show(relativeTo: button.bounds, of: button, preferredEdge: button.isFlipped ? .maxY : .minY)
+        action.popupPopover?.hang(from: button)
     }
 
     @objc private func popupCloses(_ notification: Notification) { popup?.closed = ProcessInfo.processInfo.systemUptime }
