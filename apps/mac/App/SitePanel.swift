@@ -278,7 +278,8 @@ struct SiteView: View {
                         .help("Actual Size").accessibilityLabel("Actual Size").accessibilityValue(Text(Double(panel.zoom), format: .percent.precision(.fractionLength(0))))
                     Button { panel.zoom(by: 1) } label: { Image(systemName: "plus").frame(width: 18, height: 18) }.accessibilityLabel("Zoom In")
                 }
-                .buttonStyle(.borderless)
+                // Borderless buttons are grey by default, which looks switched off.
+                .buttonStyle(.borderless).foregroundStyle(.primary)
             }
             ForEach(panel.permissions.filter { panel.refused.contains($0) && panel.choices[$0] != .block }, id: \.self) { one in
                 note(one == .camera ? "macOS is blocking this app from using the camera." : one == .microphone ? "macOS is blocking this app from using the microphone." : "macOS is blocking this app from seeing your location.", "Open Settings…") {

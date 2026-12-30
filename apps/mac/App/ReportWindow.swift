@@ -14,7 +14,7 @@ struct ReportView: View {
     private enum Sending: Equatable { case writing, sending, sent, failed(LocalizedStringKey) }
 
     var body: some View {
-        Group { if state == .sent { thanks } else { form } }.frame(width: 600)
+        Group { if state == .sent { thanks } else { form } }.frame(width: state == .sent ? 340 : 600)
     }
 
     private var thanks: some View {
@@ -22,7 +22,7 @@ struct ReportView: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green).accessibilityHidden(true)
             Text("Thank you").font(.title2.weight(.semibold))
             Text(report.email.isEmpty ? "Report sent." : "Report sent. You’ll get an email if there is a reply.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Done") { close(true) }.keyboardShortcut(.defaultAction).padding(.top, 8)
         }
         .padding(40)
@@ -71,8 +71,11 @@ struct ReportView: View {
             HStack(alignment: .bottom, spacing: 16) {
                 message.font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if state == .sending || report.isReading { ProgressView().controlSize(.small) }
-                Button("Send") { send() }.keyboardShortcut(.defaultAction).disabled(report.isEmpty || report.isReading || state == .sending)
+                // Level with the button, which the words beside them are not.
+                HStack(spacing: 10) {
+                    if state == .sending || report.isReading { ProgressView().controlSize(.small) }
+                    Button("Send") { send() }.keyboardShortcut(.defaultAction).disabled(report.isEmpty || report.isReading || state == .sending)
+                }
             }
         }
         .padding(.horizontal, 36).padding(.vertical, 24)

@@ -296,7 +296,7 @@ final class HomePage: NSView {
         let places = sections.map { section -> CGFloat in
             guard section.isShown else { return height }
             if height > 0 { height += 30 }
-            defer { height += 24 + (section === closed ? CGFloat(section.count) * Look.row : max(0, CGFloat((section.count + columns - 1) / columns) * (tall + 14) - 14)) }
+            defer { height += 24 + (section === closed ? CGFloat(section.count) * HomeButton.line : max(0, CGFloat((section.count + columns - 1) / columns) * (tall + 14) - 14)) }
             return height
         }
         sheet.frame = NSRect(x: 0, y: 0, width: room.width, height: max(room.height, height + 48))
@@ -316,7 +316,7 @@ final class HomePage: NSView {
             sheet.lay(section.title, x + edge - 2, top + place, end - x - edge, 16)
             for (i, button) in section.buttons.prefix(section.count).enumerated() {
                 if section === closed {
-                    sheet.lay(button, x + edge - 8, top + place + 24 + CGFloat(i) * Look.row, width - edge * 2 + 16, Look.row)
+                    sheet.lay(button, x + edge - 8, top + place + 24 + CGFloat(i) * HomeButton.line, width - edge * 2 + 16, HomeButton.line)
                 } else {
                     let now = button.frame
                     defer {
@@ -392,6 +392,8 @@ final class HomeLink: NSButton {
 /// A site as a tile with its name below, or a closed tab as a row.
 final class HomeButton: NSButton {
     static let face: CGFloat = 48, tall: CGFloat = 70
+    /// The height of a row. Its icon is as far from the top and bottom as from the side.
+    static let line: CGFloat = 32
     var isRow = false
     /// What the last item of its menu says and does.
     var remove: (title: String, run: () -> Void)?
@@ -482,7 +484,7 @@ final class HomeButton: NSButton {
     override func layout() {
         super.layout()
         guard let cross else { return }
-        if isRow { lay(cross, bounds.width - 24, (bounds.height - 20) / 2, 20, 20) } else { lay(cross, ((bounds.width - Self.face) / 2).rounded() - 7, -6, 20, 20) }
+        if isRow { lay(cross, bounds.width - 26, (bounds.height - 20) / 2, 20, 20) } else { lay(cross, ((bounds.width - Self.face) / 2).rounded() - 7, -6, 20, 20) }
     }
 
     // MARK: Moving it
@@ -548,7 +550,7 @@ final class HomeButton: NSButton {
         if isRow {
             (icon ?? Self.globe).draw(in: NSRect(x: isMirrored ? bounds.width - 24 : 8, y: (bounds.height - 16) / 2, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             // Room for the cross, whether it is there or not, so that the name never changes.
-            write(name, 12, .labelColor, isMirrored ? .right : .left, NSRect(x: isMirrored ? 28 : 32, y: 6, width: bounds.width - 60, height: 16))
+            write(name, 12, .labelColor, isMirrored ? .right : .left, NSRect(x: isMirrored ? 28 : 32, y: (bounds.height - 16) / 2, width: bounds.width - 60, height: 16))
             return
         }
         if let icon {
