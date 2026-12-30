@@ -81,6 +81,37 @@ extension BrowserWindow {
         guard downloadsPanel === panel else { return }
         (downloadsPanel, downloadsButton.isOpen, downloadsButton.closed) = (nil, false, ProcessInfo.processInfo.systemUptime)
         bar.showDownloads()
+    /// An arrow drops from the pointer into the button, so that a download is seen to begin.
+    func showDownloadStart() {
+        bar.showDownloads()
+        guard Motion.amount == .all, let root else { return }
+        window.layoutIfNeeded()
+        let button = bar.anchor(downloadsButton)
+        guard button.window === window, !button.isHiddenOrHasHiddenAncestor else { return }
+        let end = root.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+        var start = root.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        if !root.bounds.contains(start) { start = NSPoint(x: root.bounds.midX, y: root.bounds.midY) }
+        let side: CGFloat = 24
+        let flyer = NSImageView(frame: NSRect(x: end.x - side / 2, y: end.y - side / 2, width: side, height: side))
+        (flyer.image, flyer.contentTintColor, flyer.wantsLayer) = (Look.symbol("arrow.down.circle.fill", "", size: 20), .controlAccentColor, true)
+        flyer.setAccessibilityElement(false)
+        root.addSubview(flyer)
+        let away = NSPoint(x: start.x - end.x, y: start.y - end.y)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { flyer.removeFromSuperview() }
+        let flight = CAKeyframeAnimation(keyPath: "position")
+        // It rises to the bar before it goes across, like something thrown.
+        flight.values = [away, NSPoint(x: away.x * 0.55, y: away.y * 0.15), .zero].map { NSValue(point: $0) }
+        (flight.isAdditive, flight.calculationMode) = (true, .cubic)
+        let going = CAKeyframeAnimation(keyPath: "opacity")
+        going.values = [0, 1, 1, 0.3]
+        going.keyTimes = [0, 0.15, 0.8, 1]
+        for one in [flight, going] {
+            (one.duration, one.timingFunction, one.fillMode, one.isRemovedOnCompletion) = (0.55, CAMediaTimingFunction(name: .easeInEaseOut), .forwards, false)
+            flyer.layer?.add(one, forKey: one.keyPath)
+        }
+        CATransaction.commit()
+    }
     }
 }
 

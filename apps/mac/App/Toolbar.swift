@@ -109,9 +109,9 @@ final class Toolbar: NSView {
         // Also while its list is open, which hangs on it.
         let isHidden = all.items.isEmpty && browser.downloadsPanel == nil
         if downloads.isHidden != isHidden { (downloads.isHidden, needsLayout) = (isHidden, true) }
-        downloads.progress = all.fraction
-        // Dotted if it is not known how much there is to come.
-        downloads.show(all.isRunning && all.fraction == nil ? "arrow.down.circle.dotted" : "arrow.down.circle", String(localized: "Downloads"))
+        (downloads.isRunning, downloads.progress) = (all.isRunning, all.fraction)
+        // The ring is the circle while there is one.
+        downloads.show(all.isRunning ? "arrow.down" : "arrow.down.circle", String(localized: "Downloads"))
         downloads.contentTintColor = all.hasNews ? .controlAccentColor : nil
     }
     /// What a panel can hang on: the button, or the menu's if there is no room for it.
@@ -475,21 +475,47 @@ class IconButton: NSButton {
     }
 }
 
-/// The button of the downloads, with a line under the arrow that fills as they arrive.
+/// The button of the downloads, with a ring around the arrow that fills as they arrive. While it is not known how much
+/// there is to come, a part of the ring goes round.
 final class DownloadButton: IconButton {
-    var progress: Double? { didSet { if progress != oldValue { needsDisplay = true } } }
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard let progress else { return }
-        let width = bounds.width - 14
-        var line = NSRect(x: 7, y: isFlipped ? bounds.height - 5 : 3, width: width, height: 2)
-        NSColor.labelColor.withAlphaComponent(0.18).setFill()
-        NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
-        line.size.width = max(2, width * progress)
-        if isMirrored { line.origin.x = 7 + width - line.width }
-        NSColor.controlAccentColor.setFill()
-        NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
+    var progress: Double? { didSet { if progress != oldValue { showRing() } } }
+    var isRunning = false { didSet { if isRunning != oldValue { showRing() } } }
+    private let track = CAShapeLayer(), ring = CAShapeLayer()
+    private static let side: CGFloat = 22
+
+    private func showRing() {
+        guard isRunning, let layer else {
+            ring.removeAllAnimations()
+            return [track, ring].forEach { $0.removeFromSuperlayer() }
+        }
+        if ring.superlayer == nil {
+            let circle = CGMutablePath(), middle = CGPoint(x: Self.side / 2, y: Self.side / 2)
+            // From the top, the way a clock goes.
+            let top = isFlipped ? -CGFloat.pi / 2 : CGFloat.pi / 2
+            circle.addArc(center: middle, radius: Self.side / 2 - 1, startAngle: top, endAngle: top + (isFlipped ? 2 : -2) * .pi, clockwise: !isFlipped)
+            for one in [track, ring] {
+                (one.path, one.fillColor, one.lineWidth, one.lineCap) = (circle, nil, 1.75, .round)
+                layer.addSublayer(one)
+            }
+        }
+        for one in [track, ring] { one.frame = CGRect(x: (bounds.width - Self.side) / 2, y: (bounds.height - Self.side) / 2, width: Self.side, height: Self.side) }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            track.strokeColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
+            ring.strokeColor = NSColor.controlAccentColor.cgColor
+        }
+        ring.strokeEnd = progress.map { max(0.03, $0) } ?? 0.25
+        if progress != nil {
+            ring.removeAnimation(forKey: "turn")
+        } else if ring.animation(forKey: "turn") == nil, Motion.amount == .all {
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            (turn.fromValue, turn.toValue, turn.duration, turn.repeatCount) = (0, (isFlipped ? 2 : -2) * Double.pi, 0.9, .infinity)
+            // Stays when the window is hidden and shown again.
+            turn.isRemovedOnCompletion = false
+            ring.add(turn, forKey: "turn")
+        }
     }
+    override func layout() { super.layout(); showRing() }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); showRing() }
 }
 
 /// The button of an extension, with the few letters it may show, such as how much was blocked.
