@@ -80,9 +80,13 @@ final class PageView: WKWebView {
         if let open = find("OpenImageInNewWindow"), let image = tab.pointed.image {
             put([.action(String(localized: "Open Image in New Tab")) { browser.open(URLRequest(url: image), from: tab, select: false) }], for: open)
         }
-        // WebKit starts these downloads itself, but only tells an app about them that uses its private interface.
-        for (name, url) in [("DownloadLinkedFile", tab.pointed.link), ("DownloadImage", tab.pointed.image)] {
-            if let item = find(name), let url { put([.action(item.title) { browser.download(url) }], for: item) }
+        // WebKit's item saves it as it is. The other starts the same download and then asks where it goes.
+        if let save = find("DownloadImage") {
+            save.title = String(localized: "Save Image")
+            menu.insertItem(.action(String(localized: "Save Image As…")) { [weak tab] in
+                tab?.asksForPlace = true
+                if let action = save.action { NSApp.sendAction(action, to: save.target, from: save) }
+            }, at: menu.index(of: save) + 1)
         }
         if let search = find("SearchWeb"), let words = selection, let url = URL(string: browser.profile.core.searchUrl(text: words)) {
             let short = words.count > 24 ? words.prefix(23) + "…" : words

@@ -16,17 +16,29 @@ import WebKit
         /// Bytes a second, evened out. Nothing until it was looked at twice.
         fileprivate(set) var rate: Double?
         let source: URL?
+        /// The page it was started from.
+        let page: URL?
+        /// Where the bytes came from in the end, past any redirects.
+        @ObservationIgnored fileprivate var answered: URL?
+        /// For one that the user places themselves once it has arrived, gives where it went.
+        @ObservationIgnored fileprivate var placing: ((URL) async -> URL?)?
         /// Nothing for a file the app put there itself.
         @ObservationIgnored fileprivate let download: WKDownload?
         /// The page's view it came from, which can start it again with the same logins.
         @ObservationIgnored fileprivate weak var view: WKWebView?
         @ObservationIgnored private var last: (at: TimeInterval, bytes: Int64)?
+        @ObservationIgnored fileprivate let started = ProcessInfo.processInfo.systemUptime
 
-        fileprivate init(_ download: WKDownload) {
-            (self.download, view, source) = (download, download.webView, download.originalRequest?.url)
+        fileprivate init(_ download: WKDownload, page: URL?) {
+            (self.download, view, source, self.page) = (download, download.webView, download.originalRequest?.url, page)
         }
         fileprivate init(_ file: URL, source: URL?) {
-            (download, self.file, self.source) = (nil, file, source)
+            (download, self.file, self.source, page) = (nil, file, source, source)
+        }
+        /// Where to get it again, for a download manager. Nothing for what only the page had.
+        var link: URL? {
+            guard download != nil, let url = answered ?? source, url.scheme?.hasPrefix("http") == true else { return nil }
+            return url
         }
         /// Stopped before it had a file, it is called what its address says.
         var name: String {
@@ -64,10 +76,14 @@ import WebKit
     /// Checks put files elsewhere.
     @ObservationIgnored var elsewhere: URL?
     @ObservationIgnored private var watch: Task<Void, Never>?
+    /// The checks have less of it.
+    @ObservationIgnored var patience: TimeInterval = 10
 
-    func add(_ download: WKDownload) {
+    func add(_ download: WKDownload, page: URL?, placing: ((URL) async -> URL?)? = nil) {
         download.delegate = self
-        items.insert(Item(download), at: 0)
+        let item = Item(download, page: page)
+        item.placing = placing
+        items.insert(item, at: 0)
         changed()
         follow()
     }
@@ -83,11 +99,23 @@ import WebKit
         watch = Task { [weak self] in
             while let self, isRunning {
                 for item in items where item.state == .running { item.measure() }
+                items.filter(isStuck).forEach(giveUp)
                 changed()
                 try? await Task.sleep(for: .milliseconds(500))
             }
             self?.watch = nil
         }
+    }
+    /// One that never gets an answer would look like it is arriving for as long as the app runs, and WebKit can leave one
+    /// without a word. What the page holds is there at once or never. A server may take minutes to put a file together.
+    private func isStuck(_ item: Item) -> Bool {
+        item.state == .running && item.file == nil && ProcessInfo.processInfo.systemUptime - item.started > (isInPage(item) ? patience : patience * 30)
+    }
+    private func isInPage(_ item: Item) -> Bool { ["blob", "data"].contains(item.source?.scheme) }
+    private func giveUp(_ item: Item) {
+        item.state = .failed(isInPage(item) ? String(localized: "The page didn’t hand over the file") : String(localized: "The server didn’t answer"))
+        Trail.add("download never started")
+        Task { _ = await item.download?.cancel() }
     }
     func cancel(_ item: Item) {
         guard item.state == .running else { return }
@@ -107,7 +135,7 @@ import WebKit
         guard let view = item.view, let request = item.download?.originalRequest else { return }
         view.startDownload(using: request) { [weak self] download in
             self?.items.removeAll { $0 === item }
-            self?.add(download)
+            self?.add(download, page: item.page, placing: item.placing)
         }
     }
     func remove(_ item: Item) {
@@ -132,9 +160,19 @@ import WebKit
     private func changed() { onChange.values.forEach { $0() } }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-        let name = suggestedFilename.split(separator: "/").last.map { String($0.drop { $0 == "." }) } ?? ""
-        let file = free(name.isEmpty ? "download" : name)
         guard let item = item(download), item.state == .running else { return nil }
+        item.answered = response.url
+        var name = suggestedFilename.split(separator: "/").last.map { String($0.drop { $0 == "." }) } ?? ""
+        if name.isEmpty { name = "download" }
+        // One that the user places arrives in a folder of its own first.
+        if item.placing != nil {
+            let aside = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try? FileManager.default.createDirectory(at: aside, withIntermediateDirectories: true)
+            item.file = aside.appending(path: name)
+            changed()
+            return item.file
+        }
+        let file = free(name)
         item.file = file
         // Shows the progress in the Finder and on the Downloads folder in the Dock.
         let progress = download.progress
@@ -159,7 +197,17 @@ import WebKit
     func downloadDidFinish(_ download: WKDownload) {
         download.progress.unpublish()
         guard let item = item(download), let file = item.file else { return }
-        arrived(item, file, from: download.originalRequest?.url)
+        guard let placing = item.placing else { return arrived(item, file, from: download.originalRequest?.url) }
+        Task {
+            let placed = await placing(file)
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            guard let placed else {
+                items.removeAll { $0 === item }
+                return changed()
+            }
+            (item.file, item.placing) = (placed, nil)
+            arrived(item, placed, from: download.originalRequest?.url)
+        }
     }
     private func arrived(_ item: Item, _ file: URL, from source: URL?) {
         var file = file

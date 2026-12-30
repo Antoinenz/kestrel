@@ -145,6 +145,7 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func adopt(_ view: WKWebView, from tab: Tab, select: Bool) {
         let new = make()
         new.adopt(view)
+        new.openedFrom = tab.url
         list.open(id: new.id, from: tab.id, select: select)
         follow()
     }
@@ -748,7 +749,11 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
     func download(_ url: URL) {
         guard let view = selected?.webView else { return }
-        Task { session.downloads.add(await view.startDownload(using: URLRequest(url: url))) }
+        Task {
+            let page = view.url
+            session.downloads.add(await view.startDownload(using: URLRequest(url: url)), page: page)
+            showDownloadStart()
+        }
     }
     /// There is no public way to open it, only the item in WebKit's own menu.
     @objc func showInspector(_ sender: Any?) {

@@ -52,9 +52,16 @@ final class DownloadsPanel: NSObject, NSPopoverDelegate {
         NSWorkspace.shared.open(downloads.folder)
     }
     func copyLink(_ item: Downloads.Item) {
-        guard let source = item.source else { return }
+        guard let link = item.link else { return }
         BrowserWindow.clipboard.clearContents()
-        BrowserWindow.clipboard.writeObjects([source as NSURL])
+        BrowserWindow.clipboard.writeObjects([link as NSURL])
+        // Download managers look for words.
+        BrowserWindow.clipboard.setString(link.absoluteString, forType: .string)
+    }
+    func openPage(_ item: Downloads.Item) {
+        guard let page = item.page else { return }
+        close()
+        browser?.open(URLRequest(url: page), from: nil, select: true)
     }
 }
 
@@ -74,13 +81,6 @@ extension BrowserWindow {
         downloadsButton.isOpen = true
         panel.show(from: bar.anchor(downloadsButton))
     }
-    func downloadsPanelClosing(_ panel: DownloadsPanel) {
-        if downloadsPanel === panel { downloadsButton.isOpen = false }
-    }
-    func downloadsPanelClosed(_ panel: DownloadsPanel) {
-        guard downloadsPanel === panel else { return }
-        (downloadsPanel, downloadsButton.isOpen, downloadsButton.closed) = (nil, false, ProcessInfo.processInfo.systemUptime)
-        bar.showDownloads()
     /// An arrow drops from the pointer into the button, so that a download is seen to begin.
     func showDownloadStart() {
         bar.showDownloads()
@@ -112,6 +112,13 @@ extension BrowserWindow {
         }
         CATransaction.commit()
     }
+    func downloadsPanelClosing(_ panel: DownloadsPanel) {
+        if downloadsPanel === panel { downloadsButton.isOpen = false }
+    }
+    func downloadsPanelClosed(_ panel: DownloadsPanel) {
+        guard downloadsPanel === panel else { return }
+        (downloadsPanel, downloadsButton.isOpen, downloadsButton.closed) = (nil, false, ProcessInfo.processInfo.systemUptime)
+        bar.showDownloads()
     }
 }
 
@@ -221,7 +228,8 @@ private struct DownloadRow: View {
             Button("Show in Finder") { panel.reveal(item) }
         }
         if item.state == .running { Button("Cancel Download") { panel.downloads.cancel(item) } }
-        if item.source != nil { Button("Copy Link") { panel.copyLink(item) } }
+        if item.link != nil { Button("Copy Download Link") { panel.copyLink(item) } }
+        if item.page?.scheme?.hasPrefix("http") == true { Button("Open Page") { panel.openPage(item) } }
         if item.state != .running {
             Divider()
             if item.state == .done, !isGone { Button("Move to Trash") { panel.downloads.trash(item) } }

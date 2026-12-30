@@ -55,9 +55,21 @@ extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { begin(download, webView) }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { begin(download, webView) }
 
-    private func begin(_ download: WKDownload, _ view: WKWebView) {
+    /// A download from the page's own menu, such as Download Image. WebKit starts it in the frame the thing is in, which
+    /// matters: the app can't ask for a picture that only that frame holds. There is no public way to be told of it.
+    @objc(_webView:contextMenuDidCreateDownload:)
+    func menu(_ view: WKWebView, didCreate download: WKDownload) {
+        let asks = asksForPlace
+        asksForPlace = false
+        begin(download, view, asks: asks)
+    }
+
+    private func begin(_ download: WKDownload, _ view: WKWebView, asks: Bool = false) {
         guard let owner else { return }
-        owner.session.downloads.add(download)
+        // A tab that was opened only for the file has no page yet, and the one it came from is the page.
+        let downloads = owner.session.downloads, page = view.backForwardList.currentItem?.url ?? openedFrom
+        downloads.add(download, page: page, placing: asks ? { [weak owner] arrived in await SaveImage.place(arrived, folder: downloads.folder, over: owner?.window) } : nil)
+        owner.showDownloadStart()
         // A tab that was opened only for the file has nothing to show.
         if view.backForwardList.currentItem == nil, owner.tabs.count > 1 { owner.close(self) }
     }

@@ -362,6 +362,10 @@ final class Tab: NSObject {
 
     /// Woken because the pointer rests on its tab. What plays waits until the user goes to it.
     private var isHeld = false
+    /// Where the link was that opened this tab.
+    var openedFrom: URL?
+    /// The next download is one that the user says where to put.
+    var asksForPlace = false
     /// The page has something that can play.
     var hasMedia = false
 
