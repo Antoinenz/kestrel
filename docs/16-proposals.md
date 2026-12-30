@@ -49,7 +49,7 @@ New tabs for the settings window: **Tabs, Websites, Downloads, Keyboard, Advance
 | S16 | ★ | Smallest text size on any page | Sa Fx | S | yes |
 | S17 | | Pages that support it: follow the browser, always light, or always dark | Vi | S | yes |
 | S18 | | New tab page: which parts to show and how many of each | Sa Vi | S | yes |
-| S19 | ★ | Bookmarks bar: never, always, only on new tabs (plan, doc 06) | all | M | yes |
+| S19 | ★ | *Built:* bookmarks bar, shown or hidden. Still open: only on new tabs | all | S | yes |
 | S20 | | Choose and reorder toolbar buttons (downloads, share, reader, and so on) | He Vi Or | M | yes |
 | S21 | | Loading line: on or off (plan, doc 13) | He | S | yes |
 | S22 | | Scrollbar beside the page: slim or as macOS draws it | new | S | yes |

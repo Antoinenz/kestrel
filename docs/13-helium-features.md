@@ -17,6 +17,7 @@
 | **Frameless mode**: the interface hides and slides in at the edges; toolbar or sidebar can be pinned | Done 2026-12-27 ("Hide Tabs and Toolbar", ⌥⌘T, [below](#one-row-and-no-bars)), and in full screen (⇧⌃⌘F). Not yet: pinning only one of the bars | 3 |
 | Small, even spacing: 28 pt address bar, 3 pt base padding, with a "Spacious" option of 32 and 4 | Start from these sizes ([measured](#measured-from-the-pictures)) | 1 |
 | Centred address bar, short address (site name only), load progress bar, each optional | Same. The progress bar is done 2026-12-26, as a thin line along the top of the page; not optional yet | 2 |
+| **Bookmarks bar** | Done 2026-12-31 (`BookmarksBar.swift`): below the toolbar, the bookmarks and folders that are in no folder, the rest in a menu at the end. ⇧⌘B shows or hides it, and ⌥⌘B opens all bookmarks. Not yet: dragging onto it or to reorder | 2 |
 | Choose which buttons the toolbar shows | Done: star, extensions, profile, and each extension by itself | 2 |
 | Empty new tab page | Differs, done 2026-12-26: frequently visited sites, bookmarks and closed tabs, native ([02](02-instant-new-tab.md#the-new-tab-page)). Settings > Appearance makes it empty again | 1 |
 | Colour themes | Follow the system first | 3 |
@@ -61,9 +62,11 @@ The source of a page opens in a tab of its own under a `view-source:` address (`
 
 ## Downloads
 
-Done 2026-12-27 (`Downloads.swift`, `DownloadsPanel.swift`, `--check-downloads`). The button is there while there is something on the list. A line under its arrow fills as files arrive, and the arrow takes the accent colour when one has arrived that the list has not been opened for. The list hangs on the button, or on the menu's if there is no room, and is also under Downloads in the menu.
+Done 2026-12-27 (`Downloads.swift`, `DownloadsPanel.swift`, `--check-downloads`). The button is there while there is something on the list. A ring around its arrow fills as files arrive (part of it goes round while the size is unknown), an arrow drops into it when a download starts, and the arrow takes the accent colour when one has arrived that the list has not been opened for. The list hangs on the button, or on the menu's if there is no room, and is also under Downloads in the menu.
 
-- Each line has the file's icon and name, how far it is, how fast and how long it will take, or its size and the site it came from. A click opens it, it can be dragged out, and a right click has open, show in Finder, copy link, move to trash and remove.
+- Each line has the file's icon and name, how far it is, how fast and how long it will take, or its size and the site it came from. A click opens it, it can be dragged out, and a right click has open, show in Finder, copy download link, open the page it came from, move to trash and remove.
+- A right click on a picture has Save Image, and Save Image As to choose the name, folder and format. WebKit starts these downloads itself, because only the frame that shows a picture may be able to read it.
+- A download that gets no answer is given up: after 10 seconds if the page holds the file, after 5 minutes if a server does.
 - What is cancelled or breaks off is deleted, because a part of a file looks like all of it. It can be tried again while the tab it came from is open.
 - The list is what arrived since the app was opened. It is not kept.
 - Progress is looked at twice a second, and only while something is running.
