@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0
+
+### New
+
+- Right-click a picture: Save Image, or Save Image As to choose the name, the folder and the format (PNG, JPEG, HEIC or TIFF)
+- Right-click a download: Copy Download Link for a download manager, or Open Page to go back to where it came from
+- An arrow drops into the downloads button when a download starts, and a ring around the button shows how far it is
+
+### Fixed
+
+- Pictures that some sites keep in a closed-off part of the page, as chat sites do, could stay in the list as "File, Zero kB" for ever. They download now, and a download that never starts says so
+- Menus and panels of the top bar no longer overlap their button
+- The zoom value in the site panel no longer looks switched off
+- Icons under Recently Closed have the same room on all sides
+- The spinner of the problem report is level with Send, and the thank-you window is narrower
+
 ## 0.14.1
 
 ### Fixed
