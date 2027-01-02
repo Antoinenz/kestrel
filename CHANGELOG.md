@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.1
+
+### Fixed
+
+- Reload Without Cache (Shift-Command-R) also gets the site's icon anew
+- Pages of one site can have icons of their own, such as documents and spreadsheets. Each shows its own, on the tab and in history
+
 ## 0.16.0
 
 ### New
