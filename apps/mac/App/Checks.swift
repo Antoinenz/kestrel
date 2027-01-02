@@ -46,6 +46,7 @@ final class Checks {
             case "--check-sync": await checks.sync()
             case "--check-home": await checks.homePage()
             case "--check-start": await checks.startPage()
+            case "--check-icons": await checks.pageIcons()
             case "--check-motion": await checks.motion()
             case "--check-loading": await checks.loading()
             case "--check-card": await checks.tabCard()
