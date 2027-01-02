@@ -57,7 +57,10 @@ extension OpenProfile {
     private static let fileTypes: Set = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeOfflineWebApplicationCache]
 
     func delete(since: Date, history: Bool, sites: Bool, files: Bool) async {
-        if history { core.forgetPagesSince(start: Int64(since.timeIntervalSince1970)) }
+        if history {
+            core.forgetPagesSince(start: Int64(since.timeIntervalSince1970))
+            icons.forgetPages()
+        }
         let types = (sites ? WKWebsiteDataStore.allWebsiteDataTypes().subtracting(Self.fileTypes) : []).union(files ? Self.fileTypes : [])
         if !types.isEmpty { await store.removeData(ofTypes: types, modifiedSince: since) }
     }

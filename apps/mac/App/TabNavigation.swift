@@ -4,6 +4,7 @@ import WebKit
 /// Where a page may go: to the next page, to a new tab, to another app or to a file.
 extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if webView === ahead { isAheadCommitted = true } else { committed(webView) } }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { if webView !== ahead { finished(webView) } }
     /// Part of a page that loads ahead is as good as part of any other.
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { if webView !== ahead { stopped(error) } }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {

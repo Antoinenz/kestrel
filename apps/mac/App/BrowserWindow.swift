@@ -704,6 +704,12 @@ final class BrowserWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
         session.bookmarksChanged()
     }
+    /// A site has a new picture.
+    func iconsChanged() {
+        strip.reload()
+        marks.reload()
+        home?.refresh()
+    }
     func bookmarksChanged() {
         marks.reload()
         placeTabs()

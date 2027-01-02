@@ -3,38 +3,148 @@ import BrowserCore
 import CryptoKit
 import WebKit
 
-/// The sites' small pictures, by host. Kept on disk too, so restored tabs have theirs before their page is loaded.
+/// The sites' small pictures. A site has one, and each page that was seen keeps its own, which for some differs. Kept
+/// on disk too, so restored tabs have theirs before their page is loaded.
 final class Icons {
     let folder: URL?
-    private var known: [String: NSImage] = [:]
+    /// A picture, and what it is called: the same bytes at the same site have the same name.
+    private struct Icon { let name: String, image: NSImage }
+    private var ofSite: [String: Icon] = [:]
     private var asked: Set<String> = []
+    /// What the picture of each page is called. A page is known by a digest of its address, so that the file is no list
+    /// of where the user has been.
+    private var pages: [String: String] = [:]
+    /// The same pages, those noted first at the front, to let them go when there are too many.
+    private var noted: [String] = []
+    private var pictures: [String: NSImage] = [:]
+    private static let most = 4000
 
-    init(folder: URL?) { self.folder = folder }
+    init(folder: URL?) {
+        self.folder = folder
+        guard let list, let text = try? String(contentsOf: list, encoding: .utf8) else { return }
+        var lines = 0
+        for line in text.split(separator: "\n") {
+            let one = line.split(separator: " ").map(String.init)
+            guard one.count == 2 else { continue }
+            if pages[one[0]] == nil { noted.append(one[0]) }
+            pages[one[0]] = one[1]
+            lines += 1
+        }
+        // A line is added for each change, so the file is written afresh once it has grown long.
+        guard noted.count > Self.most || lines > 2 * Self.most else { return }
+        for key in noted.dropLast(Self.most) { pages[key] = nil }
+        noted = noted.suffix(Self.most)
+        rewrite()
+    }
 
     func icon(for url: URL?) -> NSImage? {
-        guard let host = url?.host(), !host.isEmpty else { return nil }
-        if let image = known[host] { return image }
+        guard let url, let host = url.host(), !host.isEmpty else { return nil }
+        if !pages.isEmpty, let name = pages[Self.page(url)], let image = picture(name) { return image }
+        return siteIcon(host)?.image
+    }
+
+    private func siteIcon(_ host: String) -> Icon? {
+        if let one = ofSite[host] { return one }
         // Looks on disk once. A missing file would otherwise be looked for each time the tabs are drawn.
-        guard asked.insert(host).inserted, let file = file(host), let image = (try? Data(contentsOf: file)).flatMap(NSImage.init(data:)) else { return nil }
-        image.size = NSSize(width: 16, height: 16)
-        known[host] = image
+        guard asked.insert(host).inserted, let file = file(host), let data = try? Data(contentsOf: file), let image = Self.image(data) else { return nil }
+        let one = Icon(name: Self.name(data, on: host), image: image)
+        ofSite[host] = one
+        return one
+    }
+    private func picture(_ name: String) -> NSImage? {
+        if let image = pictures[name] { return image }
+        guard let image = own(name).flatMap({ try? Data(contentsOf: $0) }).flatMap(Self.image) else { return nil }
+        pictures[name] = image
         return image
     }
 
-    /// Asks the page for its icon and fetches that. Once per site while the app runs.
-    func find(for view: WKWebView, at url: URL) async {
-        guard let host = url.host(), fetched.insert(host).inserted else { return }
+    /// Asks the page for its icon and fetches that. `isFresh` gets it from the site again, whatever is still here.
+    func find(for view: WKWebView, at url: URL, isFresh: Bool = false) async {
         let script = "return document.querySelector('link[rel~=icon]')?.href ?? new URL('/favicon.ico', location).href"
-        guard let link = try? await view.callAsyncJavaScript(script, contentWorld: .defaultClient) as? String, let from = URL(string: link),
-              let (data, reply) = try? await OpenProfile.web.data(from: from), (reply as? HTTPURLResponse)?.statusCode ?? 200 == 200,
-              let small = Self.shrink(data), let image = NSImage(data: small) else { return }
-        image.size = NSSize(width: 16, height: 16)
-        known[host] = image
-        guard let file = file(host) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? small.write(to: file, options: .atomic)
+        guard let host = url.host(), !host.isEmpty,
+              let link = try? await view.callAsyncJavaScript(script, contentWorld: .defaultClient) as? String, let from = URL(string: link),
+              // Not what another page said, that has come meanwhile.
+              view.url.map(Self.page) == Self.page(url), let small = await small(from: from, isFresh: isFresh) else { return }
+        keep(small, for: url, on: host, isFresh: isFresh)
     }
-    private var fetched: Set<String> = []
+
+    /// Each address is fetched once while the app runs, however many pages name it.
+    private var fetches: [URL: Task<Data?, Never>] = [:]
+    private func small(from url: URL, isFresh: Bool) async -> Data? {
+        if !isFresh, let one = fetches[url] { return await one.value }
+        let web = OpenProfile.web
+        let one = Task { () -> Data? in
+            let request = URLRequest(url: url, cachePolicy: isFresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
+            guard let (data, reply) = try? await web.data(for: request), (reply as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return nil }
+            return Self.shrink(data)
+        }
+        fetches[url] = one
+        return await one.value
+    }
+
+    private var seen: Set<String> = []
+    private func keep(_ small: Data, for url: URL, on host: String, isFresh: Bool) {
+        guard let image = Self.image(small) else { return }
+        let name = Self.name(small, on: host), key = Self.page(url)
+        // What a reload without cache showed to be out of date is so wherever else it is shown.
+        var keys = [key]
+        if isFresh, let old = pages[key], old != name { keys += pages.filter { $0.value == old && $0.key != key }.map(\.key) }
+        if picture(name) == nil {
+            pictures[name] = image
+            write(small, to: own(name))
+        }
+        note(keys, name)
+        // The site's own is that of the first page seen while the app runs, as a site may have got a new one.
+        if seen.insert(host).inserted || isFresh {
+            ofSite[host] = Icon(name: name, image: image)
+            write(small, to: file(host))
+        }
+    }
+    /// Adds to the file only what has changed, as this runs for every page.
+    private func note(_ keys: [String], _ name: String) {
+        var lines = ""
+        for key in keys where pages[key] != name {
+            if pages[key] == nil { noted.append(key) }
+            pages[key] = name
+            lines += "\(key) \(name)\n"
+        }
+        guard !lines.isEmpty, let list else { return }
+        guard let file = try? FileHandle(forWritingTo: list) else { return write(Data(lines.utf8), to: list) }
+        defer { try? file.close() }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: Data(lines.utf8))
+    }
+
+    /// Which pages were seen goes with the history.
+    func forgetPages() {
+        (pages, noted, pictures, fetches) = ([:], [], [:], [:])
+        for url in [list, folder?.appending(path: "pages")].compactMap(\.self) { try? FileManager.default.removeItem(at: url) }
+    }
+    func forget(page url: URL) {
+        let key = Self.page(url)
+        guard pages.removeValue(forKey: key) != nil else { return }
+        noted.removeAll { $0 == key }
+        rewrite()
+    }
+
+    private var list: URL? { folder?.appending(path: "pages.txt") }
+    private func own(_ name: String) -> URL? { folder?.appending(path: "pages/\(name).png") }
+    private func rewrite() { write(Data(noted.compactMap { key in pages[key].map { "\(key) \($0)\n" } }.joined().utf8), to: list) }
+    private func write(_ data: Data, to file: URL?) {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+    }
+
+    private static func image(_ data: Data) -> NSImage? {
+        guard let image = NSImage(data: data) else { return nil }
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }
+    private static func digest(_ data: Data) -> String { SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined() }
+    private static func name(_ data: Data, on host: String) -> String { digest(Data(host.utf8) + data) }
+    /// The same page wherever in it one is.
+    private static func page(_ url: URL) -> String { digest(Data(url.absoluteString.prefix { $0 != "#" }.utf8)) }
 
     // MARK: Sites that were never opened here
 
@@ -48,7 +158,7 @@ final class Icons {
         // Private windows ask nobody.
         guard folder != nil else { return }
         for site in sites {
-            guard ["http", "https"].contains(site.scheme), let host = site.host(), known[host] == nil, !fetched.contains(host),
+            guard ["http", "https"].contains(site.scheme), let host = site.host(), ofSite[host] == nil,
                   tried[host].map({ .now - $0 > Self.patience }) ?? true else { continue }
             #if DEBUG
             // The checks have made-up histories, and leave real sites alone.
@@ -70,9 +180,8 @@ final class Icons {
                 guard let self else { return }
                 running -= 1
                 // Its page may have been opened meanwhile, and knows better.
-                if known[host] == nil, let image = small.flatMap(NSImage.init(data:)) {
-                    image.size = NSSize(width: 16, height: 16)
-                    known[host] = image
+                if ofSite[host] == nil, let small, let image = Self.image(small) {
+                    ofSite[host] = Icon(name: Self.name(small, on: host), image: image)
                     then()
                 }
                 fetchNext()

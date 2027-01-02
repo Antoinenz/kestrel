@@ -193,7 +193,12 @@ struct LibraryView: View {
     }
     private func deleteNow(_ entries: [Entry]) {
         for page in entries.flatMap(\.pages) {
-            if kind == .history { profile.core.forgetPage(url: page.url) } else { profile.marks.forgetBookmark(url: page.url, folder: page.folder) }
+            if kind == .history {
+                profile.core.forgetPage(url: page.url)
+                if let url = URL(string: page.url) { profile.icons.forget(page: url) }
+            } else {
+                profile.marks.forgetBookmark(url: page.url, folder: page.folder)
+            }
         }
         finish()
     }

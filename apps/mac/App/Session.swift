@@ -81,6 +81,7 @@ final class Session {
         windows.forEach { $0.bookmarksChanged() }
     }
     func historyChanged() { windows.forEach { $0.home?.refresh() } }
+    func iconsChanged() { windows.forEach { $0.iconsChanged() } }
     /// The profile of the window in front. If that is private or there is none, the one used last.
     var current: Profile { profiles[front?.profile.id] ?? profiles[last] ?? profiles.all[0] }
     var currentProfile: OpenProfile { profile(current) }

@@ -128,6 +128,7 @@ final class Tab: NSObject {
 
     func load(_ request: URLRequest) {
         guard let url = request.url, let owner else { return }
+        wantsFreshIcon = false
         if takeAhead(for: request) { return }
         // Extensions have web views of their own.
         if webView != nil, (webView?.url?.scheme == "webkit-extension") != (url.scheme == "webkit-extension") { drop() }
@@ -210,10 +211,28 @@ final class Tab: NSObject {
         switch trouble {
         case .crashed: (trouble, crashes) = (nil, []); wake()
         case .failed(let url, _, _): if saved == nil { load(URLRequest(url: url)) } else { trouble = nil; wake() }
-        case nil: if webView?.url != nil { _ = isFresh ? webView?.reloadFromOrigin() : webView?.reload() }
+        case nil:
+            guard webView?.url != nil else { break }
+            wantsFreshIcon = isFresh
+            _ = isFresh ? webView?.reloadFromOrigin() : webView?.reload()
         }
         owner?.tabTurned(self)
     }
+
+    /// The page is all here. It may name another icon than before, also at the same address.
+    func finished(_ view: WKWebView) {
+        let isFresh = wantsFreshIcon
+        wantsFreshIcon = false
+        guard saved == nil, trouble == nil, let url = view.url, url.scheme?.hasPrefix("http") == true else { return }
+        Task { [weak self] in
+            guard let self, let owner else { return }
+            await owner.profile.icons.find(for: view, at: url, isFresh: isFresh)
+            owner.tabChanged(self)
+            // It shows in more places than the tab.
+            if isFresh { owner.session.iconsChanged() }
+        }
+    }
+    private var wantsFreshIcon = false
 
     /// Opens the page although nobody vouches for its server.
     func trustServer() {
